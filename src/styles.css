@@ -245,6 +245,7 @@ dd {
   margin-bottom: 18px;
 }
 .window-controls label {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -253,11 +254,37 @@ dd {
   color: #586d5e;
 }
 .window-controls input {
+  min-width: 0;
+  height: 44px;
   width: 100%;
   accent-color: #24624c;
   cursor: ew-resize;
 }
+.segment-summary {
+  margin: 0 0 20px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.segment-summary h3 {
+  overflow-wrap: anywhere;
+}
+.segment-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 6px 14px;
+}
+.segment-summary dl div {
+  display: block;
+  margin: 0;
+}
+.segment-summary dt {
+  font-size: 14px;
+}
+.segment-summary dd {
+  font-weight: 600;
+}
 .profile h3 {
+  overflow-wrap: anywhere;
   font-size: 17px;
   display: flex;
   align-items: center;
@@ -368,8 +395,13 @@ footer {
   .compare {
     max-width: 260px;
   }
-  aside section {
-    display: none;
+  aside section dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+    gap: 8px;
+  }
+  aside section dl div {
+    display: block;
   }
   aside .tools {
     display: flex;
@@ -378,8 +410,7 @@ footer {
     margin-top: 14px;
     padding-top: 12px;
   }
-  .tools h2,
-  .tools small {
+  .tools h2 {
     display: none;
   }
   .atlas {

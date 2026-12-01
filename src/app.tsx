@@ -213,25 +213,6 @@ export default function App() {
               </dl>
             </section>
           )}
-          {segment && (
-            <section>
-              <h2>Selected segment</h2>
-              <dl>
-                {[
-                  ["From", format(start, "km")],
-                  ["To", format(end, "km")],
-                  ["Distance", format(segment.distance, "km")],
-                  ["Ascent", format(segment.ascent, "m")],
-                  ["Descent", format(segment.descent, "m")],
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
           <section className="tools">
             <h2>Keep exploring</h2>
             <button type="button" onClick={undo} disabled={!canUndo}>
@@ -268,6 +249,7 @@ export default function App() {
                     From{" "}
                     <input
                       aria-label="Window start"
+                      aria-valuetext={`${start.toFixed(1)} kilometres`}
                       type="range"
                       min="0"
                       max={max}
@@ -280,6 +262,7 @@ export default function App() {
                     To{" "}
                     <input
                       aria-label="Window end"
+                      aria-valuetext={`${end.toFixed(1)} kilometres`}
                       type="range"
                       min="0"
                       max={max}
@@ -289,6 +272,25 @@ export default function App() {
                     />
                   </label>
                 </div>
+                {segment && (
+                  <section className="segment-summary">
+                    <h3>Selected segment · {chosen?.name}</h3>
+                    <dl>
+                      {[
+                        ["From", format(start, "km")],
+                        ["To", format(end, "km")],
+                        ["Distance", format(segment.distance, "km")],
+                        ["Ascent", format(segment.ascent, "m")],
+                        ["Descent", format(segment.descent, "m")],
+                      ].map(([k, v]) => (
+                        <div key={k}>
+                          <dt>{k}</dt>
+                          <dd>{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
                 {visible.map((r) => (
                   <Profile route={r} from={start} to={end} maximum={max} key={r.id} />
                 ))}

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { elevationPath, mapPaths, samples } from "@/route";
 import type { Route } from "@/route";
 
@@ -94,6 +94,25 @@ export function Atlas({ routes, active, from, to, onSelect }: AtlasProps) {
 }
 
 export function Profile({ route, from, to, maximum }: ProfileProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(960);
+  useEffect(() => {
+    const element = container.current;
+
+    if (!element) {
+      return;
+    }
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) {
+        setWidth(Math.max(200, Math.round(entry.contentRect.width)));
+      }
+    });
+
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, []);
   const data = samples(route.points);
   const known = data.flatMap((p) => (p.ele === undefined ? [] : [p.ele]));
 
@@ -101,14 +120,17 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
 
   const high = known.length ? Math.ceil(Math.max(...known) / 100) * 100 + 30 : 1;
 
-  const tickStep = Math.max(1, Math.ceil(maximum / 10));
+  const tickStep = Math.max(
+    1,
+    Math.ceil(maximum / Math.min(10, Math.max(2, Math.floor((width - 72) / 70)))),
+  );
 
-  const x = (km: number) => 55 + (km / maximum) * 865;
+  const x = (km: number) => 55 + (km / maximum) * (width - 75);
   const y = (ele: number) => 128 - ((ele - low) / (high - low)) * 95;
   const path = elevationPath(data, x, y);
 
   return (
-    <div className="profile">
+    <div className="profile" ref={container}>
       <h3>
         <i style={{ background: route.color }} />
         {route.name}
@@ -118,10 +140,10 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
           This route has no elevation data. Distance and map are available.
         </div>
       ) : (
-        <svg viewBox="0 0 960 155" role="img" aria-label={`${route.name} elevation profile`}>
+        <svg viewBox={`0 0 ${width} 155`} role="img" aria-label={`${route.name} elevation profile`}>
           {[0, 0.5, 1].map((f) => (
             <g key={f}>
-              <path d={`M55 ${128 - f * 95}H930`} stroke="#dcddce" />
+              <path d={`M55 ${128 - f * 95}H${width - 16}`} stroke="#dcddce" />
               <text x="45" y={132 - f * 95} textAnchor="end" fontSize="12" fill="#637468">
                 {Math.round(low + f * (high - low))} m
               </text>
