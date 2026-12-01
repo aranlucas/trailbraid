@@ -10,6 +10,47 @@ const format = (n: number | null, suffix: string) =>
     ? "Unknown"
     : `${suffix === "km" ? n.toFixed(1) : Math.round(n).toLocaleString()} ${suffix}`;
 
+type DistanceWindowProps = {
+  start: number;
+  end: number;
+  max: number;
+  onStartChange: (value: number) => void;
+  onEndChange: (value: number) => void;
+};
+
+function DistanceWindow({ start, end, max, onStartChange, onEndChange }: DistanceWindowProps) {
+  return (
+    <div className="window-controls">
+      <label>
+        From{" "}
+        <input
+          aria-label="Window start"
+          aria-valuetext={`${start.toFixed(1)} kilometres`}
+          type="range"
+          min="0"
+          max={max}
+          step="0.1"
+          value={start}
+          onChange={(e) => onStartChange(Math.min(Number(e.target.value), end))}
+        />
+      </label>
+      <label>
+        To{" "}
+        <input
+          aria-label="Window end"
+          aria-valuetext={`${end.toFixed(1)} kilometres`}
+          type="range"
+          min="0"
+          max={max}
+          step="0.1"
+          value={end}
+          onChange={(e) => onEndChange(Math.max(Number(e.target.value), start))}
+        />
+      </label>
+    </div>
+  );
+}
+
 export default function App() {
   const [store] = useState(() => createAtlasStore(() => localStorage));
 
@@ -244,34 +285,13 @@ export default function App() {
                   </span>
                 </div>
                 <p>Move the window. The map and profiles update together.</p>
-                <div className="window-controls">
-                  <label>
-                    From{" "}
-                    <input
-                      aria-label="Window start"
-                      aria-valuetext={`${start.toFixed(1)} kilometres`}
-                      type="range"
-                      min="0"
-                      max={max}
-                      step="0.1"
-                      value={start}
-                      onChange={(e) => setFrom(Math.min(Number(e.target.value), end))}
-                    />
-                  </label>
-                  <label>
-                    To{" "}
-                    <input
-                      aria-label="Window end"
-                      aria-valuetext={`${end.toFixed(1)} kilometres`}
-                      type="range"
-                      min="0"
-                      max={max}
-                      step="0.1"
-                      value={end}
-                      onChange={(e) => setTo(Math.max(Number(e.target.value), start))}
-                    />
-                  </label>
-                </div>
+                <DistanceWindow
+                  start={start}
+                  end={end}
+                  max={max}
+                  onStartChange={setFrom}
+                  onEndChange={setTo}
+                />
                 {segment && (
                   <section className="segment-summary">
                     <h3>Selected segment · {chosen?.name}</h3>
