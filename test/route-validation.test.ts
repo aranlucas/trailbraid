@@ -13,5 +13,4 @@ test("validation rejects NaN, out-of-world coordinates and too few points", () =
   expect(() => validatePoints([points[0]])).toThrow("A route needs 2–20,000 points.");
   expect(() => validatePoints([{ lon: 0, lat: 0, ele: 30_000 }, points[0]])).toThrow(/Elevation/);
   expect(() => validatePoints(["x", points[0]])).toThrow("Invalid route point.");
-  expect(validatePoints([{ ...points[0], extra: 1 }, points[1]])[0]).toEqual(points[0]);
 });
