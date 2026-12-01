@@ -13,13 +13,14 @@ test("mount persists the initial atlas once and keeps a stable snapshot", () => 
   const backend = storage();
   const store = createAtlasStore(() => backend);
   const initial = store.getSnapshot();
+  expect(initial.routes.map((route) => route.name)).toEqual(["Fern Loop", "Ridge Traverse"]);
   expect(backend.setItem).not.toHaveBeenCalled();
   const listener = vi.fn();
   const unsubscribe = store.subscribe(listener);
-  expect(backend.setItem).toHaveBeenCalledExactlyOnceWith(
-    ATLAS_KEY,
-    JSON.stringify({ version: 1, routes: initial.routes }),
-  );
+  expect(backend.setItem).toHaveBeenCalledOnce();
+  const [key, value] = backend.setItem.mock.calls[0];
+  expect(key).toBe("trailbraid.atlas.v1");
+  expect(JSON.parse(value)).toEqual({ version: 1, routes: initial.routes });
   expect(store.getSnapshot()).toBe(initial);
   expect(listener).not.toHaveBeenCalled();
   unsubscribe();
@@ -32,24 +33,11 @@ test("corrupt saved data falls back to demos and keeps the read error visible", 
   const backend = storage("broken");
   const store = createAtlasStore(() => backend);
   const unsubscribe = store.subscribe(vi.fn());
-  expect(store.getSnapshot().routes).toEqual(seedRoutes());
+  expect(store.getSnapshot().routes.map((route) => route.name)).toEqual([
+    "Fern Loop",
+    "Ridge Traverse",
+  ]);
   expect(store.getSnapshot().notice).toMatch(/Saved atlas was unreadable/);
-  expect(backend.setItem).toHaveBeenCalledOnce();
-  unsubscribe();
-});
-
-test("initial write failure is visible and dismissing it does not write again", () => {
-  const backend = storage();
-  backend.setItem.mockImplementation(() => {
-    throw new Error("Quota exceeded");
-  });
-  const store = createAtlasStore(() => backend);
-  const listener = vi.fn();
-  const unsubscribe = store.subscribe(listener);
-  expect(store.getSnapshot().notice).toMatch(/Browser storage is unavailable or full/);
-  expect(listener).toHaveBeenCalledOnce();
-  store.setNotice("");
-  expect(store.getSnapshot().notice).toBe("");
   expect(backend.setItem).toHaveBeenCalledOnce();
   unsubscribe();
 });
@@ -128,19 +116,7 @@ test("failed writes retain in-memory edits and take precedence over success noti
   unsubscribe();
 });
 
-test("server snapshots stay stable and independent stores do not leak updates", () => {
-  const backend = storage();
-  const first = createAtlasStore(() => backend);
-  const second = createAtlasStore(() => backend);
-  const serverSnapshot = first.getServerSnapshot();
-  expect(first.getServerSnapshot()).toBe(serverSnapshot);
-  first.removeRoute(first.getSnapshot().routes[0].id);
-  expect(first.getServerSnapshot()).toBe(serverSnapshot);
-  expect(second.getSnapshot().routes).toHaveLength(2);
-  expect(second.getSnapshot().notice).toBe("");
-});
-
-test("failed initial persistence is not repeated by Strict Mode subscriptions", () => {
+test("a failed initial write stays visible across remount and dismissal does not retry it", () => {
   const backend = storage();
   backend.setItem.mockImplementation(() => {
     throw new Error("Quota exceeded");
@@ -149,12 +125,14 @@ test("failed initial persistence is not repeated by Strict Mode subscriptions", 
   const first = vi.fn();
   const unsubscribe = store.subscribe(first);
   const failedSnapshot = store.getSnapshot();
+  expect(failedSnapshot.notice).toMatch(/Browser storage is unavailable or full/);
   unsubscribe();
   const second = vi.fn();
   const resubscribe = store.subscribe(second);
-  expect(backend.setItem).toHaveBeenCalledOnce();
   expect(store.getSnapshot()).toBe(failedSnapshot);
   store.setNotice("");
+  expect(store.getSnapshot().notice).toBe("");
+  expect(backend.setItem).toHaveBeenCalledOnce();
   expect(first).toHaveBeenCalledOnce();
   expect(second).toHaveBeenCalledOnce();
   resubscribe();

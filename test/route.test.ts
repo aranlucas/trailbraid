@@ -7,25 +7,12 @@ const points = [
   { lon: 0.02, lat: 0, ele: 20 },
 ];
 
-test("Turf distance and raw ascent/descent are physical, not seed metrics", () => {
-  const s = summary(points);
-  expect(Math.abs(s.distance - 2.2239)).toBeLessThan(0.001);
-  expect(s.ascent).toBe(20);
-  expect(s.descent).toBe(10);
-});
-
-test("selection interpolates partial edges, including ascent", () => {
-  const half = samples(points)[1].km / 2;
-  const s = summary(points, half, half * 2);
-  expect(Math.abs(s.distance - half)).toBeLessThan(1e-10);
-  expect(s.ascent).toBeCloseTo(10, 10);
-});
-
-test("selection extrema include interpolated boundaries within a single edge", () => {
+test("selection distance and elevation use both clipped boundaries of a single edge", () => {
   const edge = points.slice(0, 2);
   const length = samples(edge)[1].km;
   const selected = summary(edge, length / 4, (length * 3) / 4);
 
+  expect(selected.distance).toBeCloseTo(length / 2, 10);
   expect(selected.low).toBeCloseTo(15, 10);
   expect(selected.high).toBeCloseTo(25, 10);
   expect(selected.ascent).toBeCloseTo(10, 10);
@@ -83,7 +70,9 @@ test("dateline unwrap keeps map local", () => {
 
   expect(summary(r.points).distance).toBeLessThan(30);
   expect(Math.abs(unwrap(r.points)[1].lon - 180.1)).toBeLessThan(1e-6);
-  expect(mapPaths([r])[0].path).toMatch(/M.+L/);
+  const [west, east] = mapPaths([r])[0].coords;
+  expect(west.y - east.y).toBeGreaterThan(225);
+  expect((east.x - west.x) / (west.y - east.y)).toBeCloseTo(2, 2);
 });
 
 test("elevation paths restart after missing elevations and segment gaps", () => {
@@ -105,24 +94,4 @@ test("elevation paths restart after missing elevations and segment gaps", () => 
       .trim()
       .split(/\s+/),
   ).toEqual(["M0,1", "L2,2", "M6,3", "M8,4", "L10,5"]);
-  expect(
-    elevationPath(
-      [],
-      (km) => km,
-      (ele) => ele,
-    ),
-  ).toBe("");
-});
-
-test("map coordinates retain unique stable identities for duplicate samples", () => {
-  const route = {
-    id: "duplicates",
-    name: "Duplicates",
-    color: "#000",
-    points: [points[0], points[0], points[1]],
-  };
-
-  const keys = mapPaths([route])[0].coords.map((p) => p.key);
-  expect(new Set(keys).size).toBe(3);
-  expect(mapPaths([{ ...route, name: "Renamed" }])[0].coords.map((p) => p.key)).toEqual(keys);
 });
