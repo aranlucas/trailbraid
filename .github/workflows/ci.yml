@@ -45,6 +45,25 @@ jobs:
           - name: Build
             run: pnpm build
 
+          - name: Install headless Chromium
+            shell: bash
+            run: |
+              # Use e2e-web's Playwright version. Its wrapper does not expose --only-shell.
+              playwright_package=$(node -p 'require("node:module").createRequire(require.resolve("@e2e-dev/web")).resolve("playwright-core/package.json")')
+              playwright_cli="$(dirname "$playwright_package")/cli.js"
+              node "$playwright_cli" install chromium --only-shell
+
+              shopt -s nullglob
+              shells=("$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux*/chrome-headless-shell)
+              test "${#shells[@]}" -eq 1
+              libraries=$(ldd "${shells[0]}" 2>&1)
+              if [[ "$libraries" == *"not found"* ]]; then
+                printf '%s\n' "$libraries"
+                node "$playwright_cli" install-deps chromium
+              fi
+            env:
+              PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/trailbraid-browser
+
       - name: Prove distance-axis regression fails on baseline
         run: |
           cp src/atlas.tsx /tmp/atlas-fixed.tsx
@@ -57,13 +76,11 @@ jobs:
           test "$result" -eq 1
           node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const r = JSON.parse(fs.readFileSync("/tmp/profile-baseline.json", "utf8")); assert.equal(r.numFailedTests, 1); assert.match(r.testResults[0].assertionResults[0].failureMessages.join(" "), /to be less than or equal to 14/);'
 
-      - name: Install Chromium
-        run: pnpm exec e2e-web install chromium --with-deps
-
       - name: Browser journeys
         run: pnpm exec e2e run
         env:
           E2E_TELEMETRY_DISABLED: "1"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/trailbraid-browser
 
       - name: Upload browser evidence
         if: ${{ !cancelled() }}
