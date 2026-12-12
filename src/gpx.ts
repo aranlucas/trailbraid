@@ -7,16 +7,49 @@ export type ImportedRoute = Pick<Route, "name" | "points">;
 
 export type GpxNode = {
   localName: string;
+  children: ArrayLike<GpxNode>;
   textContent: string | null;
   getAttribute: (name: string) => string | null;
-  getElementsByTagNameNS: (namespace: string, name: string) => ArrayLike<GpxNode>;
 };
 
 export type GpxDocument = {
   documentElement: GpxNode;
   querySelector: (selector: string) => GpxNode | null;
-  getElementsByTagNameNS: (namespace: string, name: string) => ArrayLike<GpxNode>;
 };
+
+function children(node: GpxNode, name: string) {
+  return Array.from(node.children).filter((child) => child.localName === name);
+}
+
+function routeGroups(root: GpxNode) {
+  const tracks = Array.from(root.children)
+    .flatMap((source) => {
+      if (source.localName !== "trk" && source.localName !== "trkseg") {
+        return [];
+      }
+
+      const segments = source.localName === "trkseg" ? [source] : children(source, "trkseg");
+
+      return segments.map((segment) => ({ source, nodes: children(segment, "trkpt") }));
+    })
+    .filter(({ nodes }) => nodes.length > 0);
+
+  if (tracks.length) {
+    return tracks;
+  }
+
+  return children(root, "rte")
+    .map((source) => ({ source, nodes: children(source, "rtept") }))
+    .filter(({ nodes }) => nodes.length > 0);
+}
+
+function readName(node: GpxNode | undefined) {
+  const name = node && children(node, "name")[0]?.textContent?.trim();
+
+  return name?.length ? name : undefined;
+}
+
+const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/;
 
 export function parseGpx(text: string, parse: (text: string) => GpxDocument): ImportedRoute {
   if (text.length > MAX_GPX_BYTES || new TextEncoder().encode(text).byteLength > MAX_GPX_BYTES) {
@@ -33,25 +66,20 @@ export function parseGpx(text: string, parse: (text: string) => GpxDocument): Im
     throw new Error("Choose a valid GPX file.");
   }
 
-  const groups = Array.from(doc.getElementsByTagNameNS("*", "trkseg")).filter(
-    (segment) => segment.getElementsByTagNameNS("*", "trkpt").length > 0,
-  );
-
-  const fallback = Array.from(doc.getElementsByTagNameNS("*", "rte"));
+  const root = doc.documentElement;
+  const groups = routeGroups(root);
   const points: RoutePoint[] = [];
 
-  for (const group of groups.length ? groups : fallback) {
-    const nodes = Array.from(group.getElementsByTagNameNS("*", groups.length ? "trkpt" : "rtept"));
-
+  for (const { nodes } of groups) {
     for (const [i, el] of nodes.entries()) {
-      const lon = el.getAttribute("lon");
-      const lat = el.getAttribute("lat");
+      const lon = el.getAttribute("lon")?.trim();
+      const lat = el.getAttribute("lat")?.trim();
 
-      if (lon === null || lat === null || lon.trim() === "" || lat.trim() === "") {
+      if (!lon || !lat || !decimal.test(lon) || !decimal.test(lat)) {
         throw new Error("Every GPX point needs coordinates.");
       }
 
-      const elevation = el.getElementsByTagNameNS("*", "ele")[0]?.textContent?.trim();
+      const elevation = children(el, "ele")[0]?.textContent?.trim();
 
       const coordinate: RoutePoint = { lon: Number(lon), lat: Number(lat) };
 
@@ -71,8 +99,11 @@ export function parseGpx(text: string, parse: (text: string) => GpxDocument): Im
     }
   }
 
-  const importedName = doc.getElementsByTagNameNS("*", "name")[0]?.textContent?.trim().slice(0, 80);
-  const name = importedName?.length ? importedName : "Imported route";
+  const name =
+    readName(groups[0]?.source) ??
+    readName(children(root, "metadata")[0]) ??
+    readName(root) ??
+    "Imported route";
 
-  return { name, points: validatePoints(points) };
+  return { name: name.slice(0, 80), points: validatePoints(points) };
 }
