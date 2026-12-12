@@ -19,7 +19,7 @@ export type GpxDocument = {
 };
 
 export function parseGpx(text: string, parse: (text: string) => GpxDocument): ImportedRoute {
-  if (text.length > MAX_GPX_BYTES) {
+  if (text.length > MAX_GPX_BYTES || new TextEncoder().encode(text).byteLength > MAX_GPX_BYTES) {
     throw new Error("GPX files are limited to 5 MB.");
   }
 
@@ -33,7 +33,10 @@ export function parseGpx(text: string, parse: (text: string) => GpxDocument): Im
     throw new Error("Choose a valid GPX file.");
   }
 
-  const groups = Array.from(doc.getElementsByTagNameNS("*", "trkseg"));
+  const groups = Array.from(doc.getElementsByTagNameNS("*", "trkseg")).filter(
+    (segment) => segment.getElementsByTagNameNS("*", "trkpt").length > 0,
+  );
+
   const fallback = Array.from(doc.getElementsByTagNameNS("*", "rte"));
   const points: RoutePoint[] = [];
 
