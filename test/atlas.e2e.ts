@@ -46,3 +46,39 @@ test("import, persist, remove, undo and export a GPX without losing a failed imp
   await browser.reload();
   await expect(walk).toBeVisible();
 });
+
+test("fit disconnected GPX segments without drawing or counting the gaps", async ({
+  app,
+  browser,
+  screen,
+}) => {
+  await app.open("/");
+  await screen.getByRole("button", { name: "Comparing routes" }).tap();
+  await browser.locator('input[type="file"]').setInputFiles("test/fixtures/split.gpx");
+
+  // Three 0.02° equatorial legs, with elevation changes of +10, -30 and +20 m.
+  const walk = screen.getByRole("button", { name: /Split walk.*6\.7 km.*30 m ascent/ });
+  await expect(walk).toHaveAttribute("aria-pressed", "true");
+  await expect(browser.locator("aside dl")).toContainText(/Descent\s*30 m/);
+
+  // Each leg intersects the selected window. Probe both the route and its highlight
+  // across the fitted map, including the gaps within a track and between tracks.
+  const strokes = await browser.evaluate(() => {
+    const map = document.querySelector<SVGSVGElement>(".atlas svg");
+
+    if (!map) {
+      throw new Error("Route map is missing");
+    }
+
+    const { width, height } = map.viewBox.baseVal;
+    const paths = [...map.querySelectorAll<SVGPathElement>(".map-route path")];
+
+    return [0.1, 0.3, 0.5, 0.7, 0.9].map((fraction) => {
+      const probe = new DOMPoint(width * fraction, height / 2);
+
+      return paths.filter((path) => path.isPointInStroke(probe)).length;
+    });
+  });
+
+  expect(strokes).toEqual([2, 0, 2, 0, 2]);
+});
