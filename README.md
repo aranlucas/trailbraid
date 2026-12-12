@@ -21,6 +21,7 @@ Run `pnpm check` for lint, tests and build, and `pnpm format:check` for formatti
 
 ## Behavior and limits
 
+- Each GPX file adds one atlas route. Populated tracks take priority over planned routes. If all tracks are empty, planned routes are used. Gaps between segments or routes add no distance. The first populated track or route supplies the name, followed by the file name in GPX metadata or “Imported route”.
 - GPX import is limited to 5 MB / 20,000 points, four routes per atlas.
 - Track segments remain separate. Missing elevations stay unknown.
 - Ascent is raw, unsmoothed GPX ascent and can exaggerate noise.

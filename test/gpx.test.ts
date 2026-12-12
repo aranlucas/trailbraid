@@ -87,3 +87,102 @@ test("an empty track segment does not hide a usable route", () => {
     { lon: 3, lat: 4 },
   ]);
 });
+
+test("populated tracks supply both the name and geometry and stay disconnected", () => {
+  const root = gpxNode("gpx", {}, [
+    gpxNode("rte", {}, [
+      gpxNode("name", {}, [], "Plan"),
+      gpxNode("rtept", { lon: "8", lat: "8" }, []),
+      gpxNode("rtept", { lon: "9", lat: "9" }, []),
+    ]),
+    gpxNode("trk", {}, [gpxNode("name", {}, [], "Empty"), gpxNode("trkseg", {}, [])]),
+    gpxNode("trk", {}, [
+      gpxNode("name", {}, [], "Recording"),
+      gpxNode("trkseg", {}, [
+        gpxNode("trkpt", { lon: "1", lat: "2" }, []),
+        gpxNode("trkpt", { lon: "2", lat: "2" }, []),
+      ]),
+      gpxNode("trkseg", {}, []),
+    ]),
+    gpxNode("trk", {}, [
+      gpxNode("trkseg", {}, [
+        gpxNode("trkpt", { lon: "50", lat: "3" }, []),
+        gpxNode("trkpt", { lon: "51", lat: "3" }, []),
+      ]),
+    ]),
+  ]);
+
+  expect(parseGpx("<gpx/>", () => gpxDocument(root))).toEqual({
+    name: "Recording",
+    points: [
+      { lon: 1, lat: 2 },
+      { lon: 2, lat: 2 },
+      { lon: 50, lat: 3, breakBefore: true },
+      { lon: 51, lat: 3 },
+    ],
+  });
+});
+
+test("route fallback skips empty namesakes and preserves gaps between routes", () => {
+  const root = gpxNode("gpx", {}, [
+    gpxNode("rte", {}, [gpxNode("name", {}, [], "Empty")]),
+    gpxNode("rte", {}, [
+      gpxNode("name", {}, [], "Walk"),
+      gpxNode("rtept", { lon: "1", lat: "2" }, []),
+      gpxNode("rtept", { lon: "2", lat: "3" }, []),
+    ]),
+    gpxNode("rte", {}, [gpxNode("rtept", { lon: "30", lat: "40" }, [])]),
+    gpxNode("trk", {}, [gpxNode("trkseg", {}, [])]),
+  ]);
+
+  expect(parseGpx("<gpx/>", () => gpxDocument(root))).toEqual({
+    name: "Walk",
+    points: [
+      { lon: 1, lat: 2 },
+      { lon: 2, lat: 3 },
+      { lon: 30, lat: 40, breakBefore: true },
+    ],
+  });
+});
+
+test.each(["0x10", "bad", " ", "181"])(
+  "invalid track longitude %j cannot trigger route fallback",
+  (lon) => {
+    const root = gpxNode("gpx", {}, [
+      gpxNode("rte", {}, [
+        gpxNode("rtept", { lon: "0", lat: "0" }, []),
+        gpxNode("rtept", { lon: "1", lat: "1" }, []),
+      ]),
+      gpxNode("trk", {}, [
+        gpxNode("trkseg", {}, [
+          gpxNode("trkpt", { lon, lat: "1" }, []),
+          gpxNode("trkpt", { lon: "2", lat: "2" }, []),
+        ]),
+      ]),
+    ]);
+
+    expect(() => parseGpx("<gpx/>", () => gpxDocument(root))).toThrow(/coordinates/i);
+  },
+);
+
+test("an unnamed recording uses file metadata and ignores nested extension points", () => {
+  const root = gpxNode("gpx", {}, [
+    gpxNode("metadata", {}, [gpxNode("name", {}, [], "Day trip")]),
+    gpxNode("trk", {}, [
+      gpxNode("name", {}, [], "  "),
+      gpxNode("trkseg", {}, [
+        gpxNode("trkpt", { lon: "-1.5", lat: "0" }, []),
+        gpxNode("trkpt", { lon: "0", lat: "0" }, []),
+        gpxNode("extensions", {}, [gpxNode("trkpt", { lon: "80", lat: "45" }, [])]),
+      ]),
+    ]),
+  ]);
+
+  expect(parseGpx("<gpx/>", () => gpxDocument(root))).toEqual({
+    name: "Day trip",
+    points: [
+      { lon: -1.5, lat: 0 },
+      { lon: 0, lat: 0 },
+    ],
+  });
+});

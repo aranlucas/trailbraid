@@ -1,6 +1,6 @@
 import type { GpxDocument, GpxNode } from "@/gpx";
 
-type GpxFixtureNode = Omit<GpxNode, "getElementsByTagNameNS"> & {
+type GpxFixtureNode = GpxNode & {
   getElementsByTagNameNS: (namespace: string, name: string) => GpxFixtureNode[];
 };
 
@@ -12,6 +12,7 @@ export function gpxNode(
 ): GpxFixtureNode {
   return {
     localName,
+    children,
     textContent,
     getAttribute: (name) => attributes[name] ?? null,
     getElementsByTagNameNS: (namespace, name) =>
@@ -26,7 +27,5 @@ export function gpxDocument(root: GpxFixtureNode): GpxDocument {
   return {
     documentElement: root,
     querySelector: (selector: string) => root.getElementsByTagNameNS("*", selector)[0] ?? null,
-    getElementsByTagNameNS: (namespace: string, name: string) =>
-      root.getElementsByTagNameNS(namespace, name),
   };
 }
