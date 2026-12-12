@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseGpx } from "@/gpx";
+import { MAX_GPX_BYTES, parseGpx } from "@/gpx";
 import { gpxDocument, gpxNode } from "@test/helpers/gpx";
 
 test("parser refuses DTD declarations before XML parsing", () => {
@@ -62,4 +62,28 @@ test("the GPX parser rejects non-GPX roots and XML parser errors", () => {
   expect(() => parseGpx("broken", () => gpxDocument(malformed))).toThrow(
     "Choose a valid GPX file.",
   );
+});
+
+test("the 5 MB limit rejects multibyte GPX before parsing XML", () => {
+  const text = "<gpx>" + "é".repeat(MAX_GPX_BYTES / 2) + "</gpx>";
+
+  expect(() =>
+    parseGpx(text, () => {
+      throw new Error("should not parse");
+    }),
+  ).toThrow(/5 MB/);
+});
+
+test("an empty track segment does not hide a usable route", () => {
+  const route = gpxNode("rte", {}, [
+    gpxNode("rtept", { lon: "1", lat: "2" }, []),
+    gpxNode("rtept", { lon: "3", lat: "4" }, []),
+  ]);
+
+  const doc = gpxDocument(gpxNode("gpx", {}, [gpxNode("trkseg", {}, []), route]));
+
+  expect(parseGpx("<gpx/>", () => doc).points).toEqual([
+    { lon: 1, lat: 2 },
+    { lon: 3, lat: 4 },
+  ]);
 });
