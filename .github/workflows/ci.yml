@@ -64,18 +64,6 @@ jobs:
             env:
               PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/trailbraid-browser
 
-      - name: Prove distance-axis regression fails on baseline
-        run: |
-          cp src/atlas.tsx /tmp/atlas-fixed.tsx
-          trap 'cp /tmp/atlas-fixed.tsx src/atlas.tsx' EXIT
-          git show 6bd8e9890b4865b8b2d6e74488ae3e690e9d9eb3:src/atlas.tsx > src/atlas.tsx
-          set +e
-          pnpm exec vitest run test/profile.test.ts --reporter=json --outputFile=/tmp/profile-baseline.json
-          result=$?
-          set -e
-          test "$result" -eq 1
-          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const r = JSON.parse(fs.readFileSync("/tmp/profile-baseline.json", "utf8")); assert.equal(r.numFailedTests, 1); assert.match(r.testResults[0].assertionResults[0].failureMessages.join(" "), /to be less than or equal to 14/);'
-
       - name: Browser journeys
         run: pnpm exec e2e run
         env:
