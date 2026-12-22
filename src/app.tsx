@@ -173,7 +173,9 @@ export default function App() {
           hidden
           type="file"
           accept=".gpx,application/gpx+xml"
-          onChange={(e) => void importFile(e.target.files?.[0])}
+          onChange={(e) => {
+            importFile(e.target.files?.[0]).catch(() => setNotice("Import failed."));
+          }}
         />
       </header>
       {notice && (
@@ -206,6 +208,7 @@ export default function App() {
                   className="route-select"
                   onClick={() => setActive(r.id)}
                   aria-pressed={chosen?.id === r.id}
+                  aria-label={`${r.name} ${format(summary(r.points).distance, "km")} · ${format(summary(r.points).ascent, "m")} ascent`}
                 >
                   <i style={{ background: r.color }} />
                   <span>
