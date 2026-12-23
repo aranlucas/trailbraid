@@ -65,7 +65,7 @@ jobs:
               PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/trailbraid-browser
 
       - name: Browser journeys
-        run: pnpm exec e2e run
+        run: pnpm test:e2e
         env:
           E2E_TELEMETRY_DISABLED: "1"
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/trailbraid-browser

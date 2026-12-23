@@ -17,9 +17,9 @@ pnpm dev
 
 Open the URL printed by [Portless](https://github.com/vercel-labs/portless), normally **https://trailbraid.localhost**. Linked worktrees get a branch-specific subdomain. Its first run may ask for `sudo` to bind port 443 and trust a local certificate.
 
-Run `pnpm check` for lint, tests and build, and `pnpm format:check` for formatting; CI requires both. Individual commands are in [`package.json`](package.json).
+Run `pnpm check:ci` to run everything CI runs: lint, formatting, unit tests, build and the browser tests. It takes about 10 seconds with Chromium already installed. `pnpm check` is the same without the browser tests. Individual commands are in [`package.json`](package.json).
 
-With Chromium installed for Playwright, run `pnpm build && pnpm exec e2e run` to test the production assets and privacy headers. Rebuild after changes because the browser tests use `pnpm run preview`.
+The browser tests (`pnpm test:e2e`) download a missing Chromium themselves and serve the production build from `pnpm run preview`, so build first (`pnpm check:ci` does). On a fresh Linux machine, install the system libraries with `pnpm exec e2e-web install chromium --with-deps`.
 
 ## Behavior and limits
 
