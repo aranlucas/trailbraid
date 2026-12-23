@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { ATLAS_KEY, createAtlasStore } from "@/atlas-storage";
-import { seedRoutes } from "@/atlas-data";
+import { restore, seedRoutes } from "@/atlas-data";
 
 function storage(initial: string | null = null) {
   return {
@@ -185,4 +185,18 @@ test("demo replacement is undoable, history is bounded, and undo at the beginnin
 
   expect(store.getSnapshot().canUndo).toBe(false);
   expect(store.getSnapshot().routes.map((route) => route.id)).toEqual(["fern", "ridge"]);
+});
+
+test("replacing routes persists them and can be undone", () => {
+  const backend = storage();
+  const store = createAtlasStore(() => backend);
+  const unsubscribe = store.subscribe(vi.fn());
+  const before = store.getSnapshot().routes;
+  const incoming = seedRoutes().slice(0, 1);
+  store.replaceRoutes(incoming, "Session opened.");
+  expect(store.getSnapshot().routes).toEqual(incoming);
+  expect(restore(backend.setItem.mock.calls.at(-1)?.[1] ?? "")).toEqual(incoming);
+  expect(store.undo()).toBe(before[0].id);
+  expect(store.getSnapshot().routes).toEqual(before);
+  unsubscribe();
 });

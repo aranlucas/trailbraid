@@ -17,7 +17,7 @@ pnpm dev
 
 Open the URL printed by [Portless](https://github.com/vercel-labs/portless), normally **https://trailbraid.localhost**. Linked worktrees get a branch-specific subdomain. Its first run may ask for `sudo` to bind port 443 and trust a local certificate.
 
-Run `pnpm check:ci` to run everything CI runs: lint, formatting, unit tests, build and the browser tests. It takes about 10 seconds with Chromium already installed. `pnpm check` is the same without the browser tests. Individual commands are in [`package.json`](package.json).
+Run `pnpm check:ci` to run everything CI runs: lint, formatting, unit tests, build and the browser tests. It takes under 10 seconds with Chromium already installed. `pnpm check` is the same without the browser tests. Individual commands are in [`package.json`](package.json).
 
 The browser tests (`pnpm test:e2e`) download a missing Chromium themselves and serve the production build from `pnpm run preview`, so build first (`pnpm check:ci` does). On a fresh Linux machine, install the system libraries with `pnpm exec e2e-web install chromium --with-deps`.
 
@@ -29,12 +29,12 @@ The browser tests (`pnpm test:e2e`) download a missing Chromium themselves and s
 - Ascent is raw, unsmoothed GPX ascent and can exaggerate noise.
 - The decorative contours are not terrain. No navigation, weather, hazard assessment or online tiles.
 - Exported notes summarize routes; keep your original GPX files.
-- Route changes can be undone during the current visit. Routes are saved in browser storage; selection and distance-window settings are not.
+- Route changes can be undone during the current visit. Routes are saved in browser storage; selection and distance-window settings are not, unless you save a session file.
 - The app makes no external network requests for user data and has no analytics. Demo routes are synthetic.
 
 ### Storage recovery
 
-If storage is unavailable or full, edits remain available only for the current visit. Export notes before closing, and retain your original GPX files: notes contain summaries, not route geometry, and cannot restore an atlas.
+If storage is unavailable or full, edits remain available only for the current visit. Export notes before closing, and retain your original GPX files: notes contain summaries, not route geometry, and cannot restore an atlas. **Save session** writes a versioned JSON file with every route's coordinates, the selected route and the distance window. It contains route coordinates, so share it with care. **Open session** previews the file and replaces the atlas only after you confirm; an unreadable file changes nothing, and **Undo route change** reverses a replacement during the same visit.
 
 If a saved atlas cannot be read, the app loads demo routes and attempts to save them over the unreadable data. Reimport original GPX files to rebuild the atlas. **Load demo routes** also replaces the current routes; use **Undo route change** during the same visit to reverse it.
 
