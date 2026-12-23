@@ -3,6 +3,22 @@ import { z } from "zod/mini";
 import { expect } from "e2e";
 import { test } from "@e2e-dev/web";
 
+test("serve the atlas with the production privacy headers", async ({ app, browser }) => {
+  await app.open("/");
+
+  const headers = await browser.evaluate(async () => {
+    const response = await fetch("/");
+
+    return {
+      policy: response.headers.get("content-security-policy"),
+      referrer: response.headers.get("referrer-policy"),
+    };
+  });
+
+  expect(headers.policy).toMatch(/(?:^|;)\s*connect-src 'self'\s*(?:;|$)/);
+  expect(headers.referrer).toBe("no-referrer");
+});
+
 test("import, persist, remove, undo and export a GPX without losing a failed import", async ({
   app,
   browser,
