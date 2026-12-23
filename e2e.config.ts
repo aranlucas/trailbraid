@@ -11,7 +11,7 @@ export default {
         url: "http://127.0.0.1:4173",
         command: {
           executable: "pnpm",
-          args: ["exec", "vite", "--host", "127.0.0.1", "--port", "4173", "--strictPort"],
+          args: ["run", "preview", "--port", "4173", "--strictPort"],
         },
       },
     },

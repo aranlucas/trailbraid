@@ -19,6 +19,8 @@ Open the URL printed by [Portless](https://github.com/vercel-labs/portless), nor
 
 Run `pnpm check` for lint, tests and build, and `pnpm format:check` for formatting; CI requires both. Individual commands are in [`package.json`](package.json).
 
+With Chromium installed for Playwright, run `pnpm build && pnpm exec e2e run` to test the production assets and privacy headers. Rebuild after changes because the browser tests use `pnpm run preview`.
+
 ## Behavior and limits
 
 - Each GPX file adds one atlas route. Populated tracks take priority over planned routes. If all tracks are empty, planned routes are used. Gaps between segments or routes add no distance. The first populated track or route supplies the name, followed by the file name in GPX metadata or “Imported route”.
