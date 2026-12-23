@@ -40,7 +40,7 @@ If a saved atlas cannot be read, the app loads demo routes and attempts to save 
 
 ## Deployment
 
-The app deploys to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) as static assets with the [Cloudflare CLI](https://developers.cloudflare.com/cf/) (`cf`, beta). Configuration lives in `cloudflare.config.ts`; `vite.config.ts` adds the Cloudflare Vite plugin, so `pnpm build` writes to `.cloudflare/output/`.
+The app deploys to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) as static assets with the [Cloudflare CLI](https://developers.cloudflare.com/cf/) (`cf`). Configuration lives in `cloudflare.config.ts`; `vite.config.ts` adds the Cloudflare Vite plugin, so `pnpm build` writes to `.cloudflare/output/`.
 
 ```sh
 pnpm exec cf auth login
