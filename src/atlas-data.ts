@@ -9,12 +9,34 @@ export const MAX_ROUTES = COLORS.length;
 
 const ATLAS_VERSION = 1;
 
+const SESSION_FORMAT = "trailbraid-session";
+
+export const MAX_SESSION_BYTES = 25_000_000;
+
+const SavedRoutesSchema = z
+  .array(z.object({ id: z.string(), name: z.string(), points: RoutePointsSchema }))
+  .check(z.maxLength(MAX_ROUTES));
+
 const SavedAtlasSchema = z.object({
   version: z.literal(ATLAS_VERSION),
-  routes: z
-    .array(z.object({ id: z.string(), name: z.string(), points: RoutePointsSchema }))
-    .check(z.maxLength(MAX_ROUTES)),
+  routes: SavedRoutesSchema,
 });
+
+const kilometres = z.number().check(z.refine((v) => Number.isFinite(v) && v >= 0));
+
+const SessionSchema = z.object({
+  format: z.literal(SESSION_FORMAT),
+  version: z.literal(1),
+  atlas: SavedAtlasSchema,
+  selected: z.string(),
+  window: z.object({ from: kilometres, to: kilometres }).check(z.refine((w) => w.from <= w.to)),
+});
+
+export type Session = {
+  routes: Route[];
+  selected: string;
+  window: { from: number; to: number };
+};
 
 function makeSeedRoute(
   id: string,
@@ -54,6 +76,20 @@ export function seedRoutes(): Route[] {
   ];
 }
 
+function toRoutes(saved: z.infer<typeof SavedRoutesSchema>): Route[] {
+  const ids = new Set<string>();
+
+  return saved.map((r, i) => {
+    if (ids.has(r.id)) {
+      throw new Error("Invalid saved route.");
+    }
+
+    ids.add(r.id);
+
+    return { id: r.id, name: r.name.slice(0, 80), color: COLORS[i], points: r.points };
+  });
+}
+
 export function restore(text: string | null): Route[] {
   if (text === null) {
     return seedRoutes();
@@ -65,19 +101,53 @@ export function restore(text: string | null): Route[] {
     throw new Error("The saved atlas could not be read.");
   }
 
-  const ids = new Set<string>();
-
-  return result.data.routes.map((r, i) => {
-    if (ids.has(r.id)) {
-      throw new Error("Invalid saved route.");
-    }
-
-    ids.add(r.id);
-
-    return { id: r.id, name: r.name.slice(0, 80), color: COLORS[i], points: r.points };
-  });
+  return toRoutes(result.data.routes);
 }
 
 export function serializeAtlas(routes: Route[]): string {
   return JSON.stringify({ version: ATLAS_VERSION, routes });
+}
+
+export function serializeSession(session: Session): string {
+  return JSON.stringify({
+    format: SESSION_FORMAT,
+    version: 1,
+    atlas: { version: ATLAS_VERSION, routes: session.routes },
+    selected: session.selected,
+    window: session.window,
+  });
+}
+
+/** Reads a session file. Throws a user-readable error and returns nothing for any bad file. */
+export function parseSession(text: string): Session {
+  const unreadable = new Error("This is not a readable Trailbraid session file.");
+  let json: unknown;
+
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw unreadable;
+  }
+
+  const result = SessionSchema.safeParse(json);
+
+  if (!result.success) {
+    throw unreadable;
+  }
+
+  let routes: Route[];
+
+  try {
+    routes = toRoutes(result.data.atlas.routes);
+  } catch {
+    throw unreadable;
+  }
+
+  const { selected } = result.data;
+
+  if (routes.length > 0 && !routes.some((r) => r.id === selected)) {
+    throw unreadable;
+  }
+
+  return { routes, selected, window: result.data.window };
 }

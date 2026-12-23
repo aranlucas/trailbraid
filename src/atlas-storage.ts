@@ -92,6 +92,9 @@ export function createAtlasStore(storage: StorageAccess) {
         "Route removed. Undo is available.",
       );
     },
+    replaceRoutes: (routes: Route[], notice: string) => {
+      change(routes, notice);
+    },
     loadDemo: () => {
       const routes = seedRoutes();
       change(routes, "Synthetic demo routes restored.");

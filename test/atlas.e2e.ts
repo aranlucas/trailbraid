@@ -25,7 +25,7 @@ test("import, persist, remove, undo and export a GPX without losing a failed imp
   screen,
 }) => {
   await app.open("/");
-  const file = browser.locator('input[type="file"]');
+  const file = browser.locator('input[accept*="gpx"]');
   await file.setInputFiles("test/fixtures/walk.gpx");
   const walk = screen.getByRole("button", { name: /Fixture walk.*2.2 km.*20 m ascent/ });
   await expect(walk).toHaveAttribute("aria-pressed", "true");
@@ -70,7 +70,7 @@ test("fit disconnected GPX segments without drawing or counting the gaps", async
 }) => {
   await app.open("/");
   await screen.getByRole("button", { name: "Comparing routes" }).tap();
-  await browser.locator('input[type="file"]').setInputFiles("test/fixtures/split.gpx");
+  await browser.locator('input[accept*="gpx"]').setInputFiles("test/fixtures/split.gpx");
 
   // Three 0.02° equatorial legs, with elevation changes of +10, -30 and +20 m.
   const walk = screen.getByRole("button", { name: /Split walk.*6\.7 km.*30 m ascent/ });
@@ -97,4 +97,53 @@ test("fit disconnected GPX segments without drawing or counting the gaps", async
   });
 
   expect(strokes).toEqual([2, 0, 2, 0, 2]);
+});
+
+test("reopen a saved session with the same routes, selection and window, and refuse bad files", async ({
+  app,
+  browser,
+  screen,
+}) => {
+  await app.open("/");
+  const sessionFile = browser.locator('[data-testid="session-input"]');
+  const ridge = screen.getByRole("button", { name: /Ridge Traverse 10\.6 km/ });
+  const fern = screen.getByRole("button", { name: /Fern Loop 8\.2 km/ });
+  await ridge.tap();
+  await browser.locator('input[aria-label="Window start"]').fill("2");
+  await browser.locator('input[aria-label="Window end"]').fill("4");
+
+  const download = await browser.waitForDownload(() =>
+    screen.getByRole("button", { name: "Save session", exact: true }).tap(),
+  );
+
+  await expect(screen.getByRole("status")).toContainText("route coordinates");
+
+  // Change everything the session holds.
+  await screen.getByRole("button", { name: "Remove Ridge Traverse", exact: true }).tap();
+  await fern.tap();
+  await browser.locator('input[aria-label="Window end"]').fill("1");
+  await browser.locator('input[aria-label="Window start"]').fill("0.5");
+  await expect(ridge).toHaveCount(0);
+
+  // A bad file is refused and changes nothing.
+  await sessionFile.setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"version":1,"routes":[]}'),
+  });
+
+  await expect(screen.getByRole("status")).toContainText("not a readable Trailbraid session");
+  await expect(ridge).toHaveCount(0);
+  await expect(screen.getByRole("region", { name: "Session preview" })).toHaveCount(0);
+
+  // A good file is previewed first; the atlas is untouched until confirmed.
+  await sessionFile.setInputFiles(download.absolutePath);
+  const preview = screen.getByRole("region", { name: "Session preview" });
+  await expect(preview).toContainText("Ridge Traverse");
+  await expect(preview).toContainText("2.0 – 4.0 km");
+  await expect(ridge).toHaveCount(0);
+  await screen.getByRole("button", { name: "Replace atlas", exact: true }).tap();
+  await expect(fern).toBeVisible();
+  await expect(ridge).toHaveAttribute("aria-pressed", "true");
+  await expect(browser.locator(".explore .row span")).toHaveText("2.0 – 4.0 km");
 });

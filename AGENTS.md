@@ -24,3 +24,7 @@ Before hand-writing general-purpose code, use a well-maintained library: activel
 - Protect contracts, not incidental internal structure.
 - Distinguish temporary development scaffolding from checks worth maintaining.
 - Never delete or weaken a failing test just to make the suite pass.
+
+## Verify locally
+
+Run `pnpm check:ci` (about 10 s with Chromium installed). It runs lint, `format:check`, Vitest, typecheck and build, then the Playwright journeys against the built preview, as CI does. `pnpm check` skips the browser tests. It does not cover the Cloudflare deploy or CI's Linux library check. On a fresh Linux machine run `pnpm exec e2e-web install chromium --with-deps` first.

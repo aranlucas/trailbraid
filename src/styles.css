@@ -451,3 +451,18 @@ footer {
     scroll-behavior: auto;
   }
 }
+.session-preview {
+  background: #f3efdf;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 30px;
+  font-size: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.session-preview h2,
+.session-preview p {
+  margin: 0;
+  flex-basis: 100%;
+}

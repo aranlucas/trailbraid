@@ -3,12 +3,23 @@ import { Atlas, Profile } from "@/atlas";
 import { summary } from "@/route";
 import { MAX_GPX_BYTES, parseGpx } from "@/gpx";
 
+import { MAX_SESSION_BYTES, parseSession, serializeSession } from "@/atlas-data";
+import type { Session } from "@/atlas-data";
 import { createAtlasStore } from "@/atlas-storage";
 
 const format = (n: number | null, suffix: string) =>
   n === null
     ? "Unknown"
     : `${suffix === "km" ? n.toFixed(1) : Math.round(n).toLocaleString()} ${suffix}`;
+
+function download(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 type DistanceWindowProps = {
   start: number;
@@ -66,7 +77,9 @@ export default function App() {
   const [from, setFrom] = useState(1.5);
   const [to, setTo] = useState(5.5);
   const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<Session | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const sessionInput = useRef<HTMLInputElement>(null);
   const chosen = routes.find((r) => r.id === active) ?? routes[0];
   const visible = compare ? routes : chosen ? [chosen] : [];
   const max = Math.max(1, ...visible.map((r) => summary(r.points).distance));
@@ -145,6 +158,51 @@ export default function App() {
     setNotice("Route notes exported.");
   }
 
+  function saveSession() {
+    download(
+      serializeSession({
+        routes,
+        selected: chosen?.id ?? "",
+        window: { from: start, to: end },
+      }),
+      "trailbraid-session.json",
+    );
+    setNotice("Session saved. The file contains your route coordinates; share it with care.");
+  }
+
+  async function previewSession(file?: File) {
+    if (!file) {
+      return;
+    }
+
+    try {
+      if (file.size > MAX_SESSION_BYTES) {
+        throw new Error("Session files are limited to 25 MB.");
+      }
+
+      setPending(parseSession(await file.text()));
+    } catch (e) {
+      setPending(null);
+      setNotice(e instanceof Error ? e.message : "Session could not be opened.");
+    } finally {
+      if (sessionInput.current) {
+        sessionInput.current.value = "";
+      }
+    }
+  }
+
+  function applySession() {
+    if (!pending) {
+      return;
+    }
+
+    store.replaceRoutes(pending.routes, "Session opened. Undo is available.");
+    setActive(pending.selected);
+    setFrom(pending.window.from);
+    setTo(pending.window.to);
+    setPending(null);
+  }
+
   const overview = chosen ? summary(chosen.points) : null;
   const segment = chosen ? summary(chosen.points, start, end) : null;
 
@@ -167,7 +225,25 @@ export default function App() {
           <button type="button" onClick={exportNotes} disabled={!routes.length}>
             Export notes
           </button>
+          <button type="button" onClick={saveSession} disabled={!routes.length}>
+            Save session
+          </button>
+          <button type="button" onClick={() => sessionInput.current?.click()}>
+            Open session
+          </button>
         </nav>
+        <input
+          ref={sessionInput}
+          hidden
+          type="file"
+          data-testid="session-input"
+          accept=".json,application/json"
+          onChange={(e) => {
+            previewSession(e.target.files?.[0]).catch(() =>
+              setNotice("Session could not be opened."),
+            );
+          }}
+        />
         <input
           ref={input}
           hidden
@@ -185,6 +261,26 @@ export default function App() {
             ×
           </button>
         </div>
+      )}
+      {pending && (
+        <section className="session-preview" aria-label="Session preview">
+          <h2>Replace this atlas with the session?</h2>
+          <p>
+            {pending.routes.length
+              ? pending.routes
+                  .map((r) => `${r.name} (${format(summary(r.points).distance, "km")})`)
+                  .join(", ")
+              : "No routes"}
+            . Window {pending.window.from.toFixed(1)} – {pending.window.to.toFixed(1)} km.
+          </p>
+          <p>Your current routes are replaced. Undo route change reverses it during this visit.</p>
+          <button type="button" className="primary" onClick={applySession}>
+            Replace atlas
+          </button>
+          <button type="button" onClick={() => setPending(null)}>
+            Cancel
+          </button>
+        </section>
       )}
       <main>
         <aside>
