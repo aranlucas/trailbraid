@@ -29,6 +29,7 @@ Ready when curl prints `200` and `look` lists the demo routes. `*` marks the sel
 
 ```sh
 look
+pw screenshot --full-page --filename=map.png
 # Import a file: "*Fixture walk 2.2 km · 20 m ascent" joins the list; a reload keeps it
 tap 'Import another route' && pw --raw upload walk.gpx && look
 pw --raw reload && look
@@ -50,7 +51,7 @@ pw screenshot --full-page --filename=phone.png
 pw console warning
 ```
 
-Open both screenshots: the selected route and its window must be highlighted on the map and on the profile.
+Open the screenshots. `map.png` must draw both demo routes. `atlas.png` must shade 2 to 4 km on every profile; its routes shrink to dots because Fixture walk lies at 0°, 0°, far from the others.
 
 Then try to break your change:
 
