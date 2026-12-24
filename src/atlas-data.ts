@@ -61,12 +61,13 @@ function makeSeedRoute(
   const current = summary(pts).distance;
   const factor = target / current;
 
-  for (const p of pts) {
-    p.lon = -122 + (p.lon + 122) * factor;
-    p.lat = 45 + (p.lat - 45) * factor;
-  }
+  const points = pts.map((p) => ({
+    ...p,
+    lon: -122 + (p.lon + 122) * factor,
+    lat: 45 + (p.lat - 45) * factor,
+  }));
 
-  return { id, name, color, points: pts };
+  return { id, name, color, points };
 }
 
 export function seedRoutes(): Route[] {

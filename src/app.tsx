@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Atlas, Profile } from "@/atlas";
 import { summary } from "@/route";
 import { MAX_GPX_BYTES, parseGpx } from "@/gpx";
@@ -81,8 +81,23 @@ export default function App() {
   const input = useRef<HTMLInputElement>(null);
   const sessionInput = useRef<HTMLInputElement>(null);
   const chosen = routes.find((r) => r.id === active) ?? routes[0];
-  const visible = compare ? routes : chosen ? [chosen] : [];
-  const max = Math.max(1, ...visible.map((r) => summary(r.points).distance));
+
+  const visible = useMemo(
+    () => (compare ? routes : chosen ? [chosen] : []),
+    [compare, routes, chosen],
+  );
+
+  const totals = useMemo(
+    () => routes.map((route) => ({ route, total: summary(route.points) })),
+    [routes],
+  );
+
+  const overview = totals.find(({ route }) => route === chosen)?.total;
+
+  const max = Math.max(
+    1,
+    ...totals.filter(({ route }) => visible.includes(route)).map(({ total }) => total.distance),
+  );
 
   const end = Math.min(to, max);
   const start = Math.min(from, end);
@@ -203,7 +218,6 @@ export default function App() {
     setPending(null);
   }
 
-  const overview = chosen ? summary(chosen.points) : null;
   const segment = chosen ? summary(chosen.points, start, end) : null;
 
   return (
@@ -297,21 +311,20 @@ export default function App() {
             </button>
           </div>
           <div className="routes">
-            {routes.map((r) => (
+            {totals.map(({ route: r, total }) => (
               <div className={`route-row ${chosen?.id === r.id ? "selected" : ""}`} key={r.id}>
                 <button
                   type="button"
                   className="route-select"
                   onClick={() => setActive(r.id)}
                   aria-pressed={chosen?.id === r.id}
-                  aria-label={`${r.name} ${format(summary(r.points).distance, "km")} · ${format(summary(r.points).ascent, "m")} ascent`}
+                  aria-label={`${r.name} ${format(total.distance, "km")} · ${format(total.ascent, "m")} ascent`}
                 >
                   <i style={{ background: r.color }} />
                   <span>
                     <strong>{r.name}</strong>
                     <small>
-                      {format(summary(r.points).distance, "km")} ·{" "}
-                      {format(summary(r.points).ascent, "m")} ascent
+                      {format(total.distance, "km")} · {format(total.ascent, "m")} ascent
                     </small>
                   </span>
                 </button>
