@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { elevationPath, mapPaths, samples } from "@/route";
+import { elevationPath, mapPaths, samples, windowPath } from "@/route";
 import type { Route } from "@/route";
 
 type AtlasProps = {
@@ -45,7 +45,7 @@ export function Atlas({ routes, active, from, to, onSelect }: AtlasProps) {
           fill="none"
           opacity=".6"
         />
-        {paths.map(({ route, coords, path }) => (
+        {paths.map(({ route, coords, path, dots }) => (
           <g key={route.id} onClick={() => onSelect(route.id)} className="map-route">
             <path
               d={path}
@@ -54,22 +54,15 @@ export function Atlas({ routes, active, from, to, onSelect }: AtlasProps) {
               fill="none"
               opacity={route.id === active ? 1 : 0.75}
             />
-            {coords.map((p, i) =>
-              i > 0 && !p.breakBefore && p.km >= from && coords[i - 1].km <= to ? (
-                <path
-                  key={p.key}
-                  d={`M${coords[i - 1].x},${coords[i - 1].y}L${p.x},${p.y}`}
-                  stroke={route.color}
-                  strokeWidth="8"
-                  opacity=".33"
-                />
-              ) : null,
-            )}
-            {coords
-              .filter((_, i) => i % 20 === 0)
-              .map((p) => (
-                <circle key={p.key} cx={p.x} cy={p.y} r="4.5" fill={route.color} />
-              ))}
+            <path
+              d={windowPath(coords, from, to)}
+              stroke={route.color}
+              strokeWidth="8"
+              strokeLinejoin="round"
+              fill="none"
+              opacity=".33"
+            />
+            <path d={dots} stroke={route.color} strokeWidth="9" strokeLinecap="round" />
             <circle
               cx={coords[0].x}
               cy={coords[0].y}
@@ -114,11 +107,16 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
     return () => observer.disconnect();
   }, []);
   const data = samples(route.points);
-  const known = data.flatMap((p) => (p.ele === undefined ? [] : [p.ele]));
 
-  const low = known.length ? Math.floor(Math.min(...known) / 100) * 100 : 0;
+  const { hasElevation, low, high } = useMemo(() => {
+    const known = data.flatMap((p) => (p.ele === undefined ? [] : [p.ele]));
 
-  const high = known.length ? Math.ceil(Math.max(...known) / 100) * 100 + 30 : 1;
+    return {
+      hasElevation: known.length > 0,
+      low: known.length ? Math.floor(Math.min(...known) / 100) * 100 : 0,
+      high: known.length ? Math.ceil(Math.max(...known) / 100) * 100 + 30 : 1,
+    };
+  }, [data]);
 
   const tickStep = Math.max(
     1,
@@ -126,8 +124,16 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
   );
 
   const x = (km: number) => 55 + (km / maximum) * (width - 75);
-  const y = (ele: number) => 128 - ((ele - low) / (high - low)) * 95;
-  const path = elevationPath(data, x, y);
+
+  const path = useMemo(
+    () =>
+      elevationPath(
+        data,
+        (km) => 55 + (km / maximum) * (width - 75),
+        (ele) => 128 - ((ele - low) / (high - low)) * 95,
+      ),
+    [data, maximum, width, low, high],
+  );
 
   return (
     <div className="profile" ref={container}>
@@ -135,7 +141,7 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
         <i style={{ background: route.color }} />
         {route.name}
       </h3>
-      {!known.length ? (
+      {!hasElevation ? (
         <div className="missing">
           This route has no elevation data. Distance and map are available.
         </div>

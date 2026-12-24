@@ -17,10 +17,19 @@ export type Route = {
 
 export type Sample = RoutePoint & { km: number };
 
+const measured = new WeakMap<RoutePoint[], Sample[]>();
+
+/** Cumulative distances, measured once per array. Never mutate points after passing them here. */
 export function samples(points: RoutePoint[]): Sample[] {
+  const cached = measured.get(points);
+
+  if (cached) {
+    return cached;
+  }
+
   let km = 0;
 
-  return points.map((p, i) => {
+  const data = points.map((p, i) => {
     if (i && !p.breakBefore) {
       km += distance(point([points[i - 1].lon, points[i - 1].lat]), point([p.lon, p.lat]), {
         units: "kilometers",
@@ -29,6 +38,10 @@ export function samples(points: RoutePoint[]): Sample[] {
 
     return { ...p, km };
   });
+
+  measured.set(points, data);
+
+  return data;
 }
 
 export function summary(points: RoutePoint[], from = 0, to = Infinity) {
@@ -88,7 +101,7 @@ export function summary(points: RoutePoint[], from = 0, to = Infinity) {
   };
 }
 
-export function unwrap(points: RoutePoint[], reference = points[0]?.lon ?? 0) {
+export function unwrap<T extends RoutePoint>(points: T[], reference = points[0]?.lon ?? 0) {
   let previous = reference;
 
   return points.map((p) => {
@@ -110,7 +123,8 @@ export function unwrap(points: RoutePoint[], reference = points[0]?.lon ?? 0) {
 
 export function mapPaths(routes: Route[], width = 960, height = 450) {
   const ref = routes[0]?.points[0]?.lon ?? 0;
-  const flat = routes.flatMap((r) => unwrap(r.points, ref));
+  const unwrapped = routes.map((route) => ({ route, data: unwrap(samples(route.points), ref) }));
+  const flat = unwrapped.flatMap(({ data }) => data);
 
   if (!flat.length) {
     return [];
@@ -134,32 +148,48 @@ export function mapPaths(routes: Route[], width = 960, height = 450) {
     (height - 90) / Math.max(0.00001, maxY - minY),
   );
 
-  return routes.map((r) => {
-    const data = samples(unwrap(r.points, ref));
-
-    const occurrences = new Map<string, number>();
-
-    const coords = data.map((p) => {
-      const fingerprint = JSON.stringify([p.lon, p.lat, p.ele, p.breakBefore, p.km]);
-      const occurrence = occurrences.get(fingerprint) ?? 0;
-      occurrences.set(fingerprint, occurrence + 1);
+  return unwrapped.map(({ route, data }) => {
+    const coords = data.map((p, i) => {
+      const x = width / 2 + (p.lon * cos - (minX + maxX) / 2) * scale;
+      const y = height / 2 - (p.lat - (minY + maxY) / 2) * scale;
+      const position = `${x.toFixed(2)},${y.toFixed(2)}`;
 
       return {
         ...p,
-        key: `${fingerprint}:${occurrence}`,
-        x: width / 2 + (p.lon * cos - (minX + maxX) / 2) * scale,
-        y: height / 2 - (p.lat - (minY + maxY) / 2) * scale,
+        x,
+        y,
+        position,
+        command: `${i === 0 || p.breakBefore ? "M" : "L"}${position}`,
       };
     });
 
     return {
-      route: r,
+      route,
       coords,
-      path: coords
-        .map((p, i) => `${i === 0 || p.breakBefore ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+      path: coords.map((p) => p.command).join(" "),
+      // Zero-length subpaths: round line caps draw each one as a dot.
+      dots: coords
+        .filter((_, i) => i % 20 === 0)
+        .map((p) => `M${p.position}h0`)
         .join(" "),
     };
   });
+}
+
+type MapCoord = ReturnType<typeof mapPaths>[number]["coords"][number];
+
+/** One path covering every edge that touches the window. Gaps between segments stay undrawn. */
+export function windowPath(coords: MapCoord[], from: number, to: number) {
+  const first = coords.findIndex((p, i) => i > 0 && p.km >= from);
+
+  if (first === -1 || coords[first - 1].km > to) {
+    return "";
+  }
+
+  const after = coords.findIndex((p, i) => i >= first && p.km > to);
+  const edges = coords.slice(first, after === -1 ? undefined : after + 1);
+
+  return [`M${coords[first - 1].position}`, ...edges.map((p) => p.command)].join(" ");
 }
 
 export function elevationPath(
