@@ -1,30 +1,7 @@
-## Scripts: native first
+# Agent notes
 
-Before adding a script file (`scripts/`, `bin/`, `tools/`, root `*.sh|*.py|*.mjs`) or a package script that runs one, take the first rung that works:
+Run `pnpm check:ci` before finishing (about 10 s with Chromium installed). It does not cover the Cloudflare deploy or CI's Linux library check. On a fresh Linux machine run `pnpm exec e2e-web install chromium --with-deps` first.
 
-1. A flag or subcommand of a tool the repo already uses (`<tool> --help`).
-2. Declarative config for that tool (`pnpm-workspace.yaml`, `vite.config.ts`, `cloudflare.config.ts`, `vitest.config.mts`, `oxfmt.config.ts`).
-3. A maintained plugin for that tool.
-4. A one-line package.json script that calls a native command.
-5. A test in the existing runner (Vitest), for anything that asserts.
-6. A custom script, only for behavior specific to this repo. Its first comment names the native rung it couldn't use and why. It has a test in the existing runner, and the PR that adds it quotes that comment.
-
-## Code: libraries first
-
-Before hand-writing general-purpose code, use a well-maintained library: actively released, widely adopted, typed, and a fit for this stack. Reach for one already in the dependencies first. Write custom code for domain logic and for the glue no library covers. A PR that adds a dependency says why it was picked; a PR that hand-writes something a library covers names the library and why it didn't fit.
-
-- Geographic distance and GeoJSON points → `@turf/distance` and `@turf/helpers`.
-- Route data validation → `zod/mini`.
-
-## Tests: behavior first
-
-- Before adding a test, name the specific behavior it protects, a credible mistake it catches, and an independently justified expected result.
-- Prefer small, fast, reliable tests whose failures identify the broken behavior. Use integration/E2E tests for interactions isolated tests cannot establish.
-- Do not reproduce implementation logic in assertions or mocks.
-- Protect contracts, not incidental internal structure.
-- Distinguish temporary development scaffolding from checks worth maintaining.
-- Never delete or weaken a failing test just to make the suite pass.
-
-## Verify locally
-
-Run `pnpm check:ci` (about 10 s with Chromium installed). It runs lint, `format:check`, Vitest, typecheck and build, then the Playwright journeys against the built preview, as CI does. `pnpm check` skips the browser tests. It does not cover the Cloudflare deploy or CI's Linux library check. On a fresh Linux machine run `pnpm exec e2e-web install chromium --with-deps` first.
+- **Scripts:** prefer an existing tool's flag, config or plugin, a one-line package script, or a Vitest test. A custom script is only for behavior specific to this repo. Its first comment names the native option it couldn't use and why; it has a test, and the PR quotes that comment.
+- **Libraries:** use a well-maintained library, preferably one already installed, before hand-writing general-purpose code. The PR says why a dependency was picked, or why a library didn't fit. Distances use `@turf/distance`; route data validation uses `zod/mini`.
+- **Tests:** name the behavior and the credible mistake a test catches, with an independently justified expected result. Assert contracts, not implementation. Never delete or weaken a failing test to make the suite pass.
