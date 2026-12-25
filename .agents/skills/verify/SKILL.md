@@ -11,38 +11,48 @@ Run everything from the repository root in one zsh or bash shell.
 
 ## Launch
 
-The server runs through portless, as `pnpm dev` does, but with a private proxy and a scratch home folder. Two runs can share a machine from two checkouts. Vite allows one preview per checkout.
+The run builds a copy of your working tree, without ignored files such as `.env.local`, and installs it with a temporary home folder. The checkout, your pnpm store and your settings stay untouched, and two runs can go side by side. The server runs through portless with a private proxy.
 
 ```sh
-EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; RUN=$(mktemp -d); NAME=verify.trailbraid
-export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 CLOUDFLARE_DEV_REGISTRY_PATH=$RUN/registry
-export PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
-portless() { HOME=$RUN/home node_modules/.bin/portless "$@"; }
-app() { export HOME=$RUN/home; exec node_modules/.bin/portless run --no-worktree --name $NAME node_modules/.bin/vite preview; }
-launch() {
-  mkdir -p "$EVIDENCE" "$RUN/home" && cp test/fixtures/*.gpx "$EVIDENCE" &&
-    pnpm install --frozen-lockfile && pnpm build || return 1
-  app > "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
+REPO=$PWD; EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; RUN=$(mktemp -d); COPY=$RUN/app NAME=verify.trailbraid APP= CHECKED=
+iso() { env -u PNPM_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME HOME="${RUN:?}/home" "$@" < /dev/null; }
+files() { (cd "$REPO" && comm -23 <(git ls-files -co --exclude-standard | sort -u) <(git ls-files -d | sort -u)); }
+sums() { files | (cd "$REPO" && tr '\n' '\0' | xargs -0 shasum 2> /dev/null); }
+port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+portless() { iso "$COPY/node_modules/.bin/portless" "$@"; }
+tree() { local p; for p in $(pgrep -P $1); do echo $p; tree $p; done; }
+track() { ps -ww -o pid=,lstart=,command= -p "$( (echo $1; tree $1) | paste -sd, -)" >> "$RUN/procs"; }
+alive() { ps -ww -o pid=,lstart=,command= -p "$(awk '{print $1}' "$RUN/procs" | paste -sd, -)" 2> /dev/null | grep -Fxf "$RUN/procs" | awk '{print $1}'; }
+app() { cd "$COPY" && export HOME=$RUN/home && exec node_modules/.bin/portless run --no-worktree --name $NAME node_modules/.bin/vite preview; }
+start() {
+  app >> "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
   URL=$(portless get $NAME --no-worktree)
-  curl -sf -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-all-errors $URL/
+  curl -sf -o /dev/null -w '%{http_code}\n' --retry 40 --retry-delay 1 --retry-all-errors $URL/; local answer=$?
+  track $APP; return $answer
+}
+launch() {
+  [ -n "$RUN" ] && mkdir -p "$EVIDENCE" "$RUN/home" "$COPY" && : > "$RUN/procs" && cp test/fixtures/*.gpx "$EVIDENCE" || return 1
+  SUMS=$(sums); files | tar -C "$REPO" -cf - -T - | tar -xf - -C "$COPY" || return 1
+  (cd "$COPY" && iso pnpm install --frozen-lockfile && iso pnpm build && iso npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27) > "$EVIDENCE/build.log" 2>&1 || return 1
+  export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 CLOUDFLARE_DEV_REGISTRY_PATH=$RUN/registry PORTLESS_PORT=$(port)
+  start
 }
 launch; echo "launch $?"
 ```
 
-`200` and `launch 0` mean the app answers. If not, read `$EVIDENCE/app.log` and stop.
+`200` and `launch 0` mean something answers; Doctor proves that it is this app. If not, read `build.log` and `app.log` in `$EVIDENCE`, clean up and stop.
 
 ## Helpers
 
 ```sh
-HOME=$RUN/home npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27
-pw() { (cd "$EVIDENCE" && HOME=$RUN/home "$RUN/cli/node_modules/.bin/playwright-cli" -s=verify-$APP "$@"); }
+browser() { (cd "$EVIDENCE" && iso "$RUN/cli/node_modules/.bin/playwright-cli" -s="${RUN##*/}" "$@"); }
+pw() { [ -n "$CHECKED" ] || { echo "STOP: Doctor has not passed" >&2; return 1; }; browser "$@"; }
 quiet() { local out; out=$(pw --raw "$@") || { echo "FAILED: $*"; echo "$out"; return 1; }; }
 tap() { quiet click "getByRole('button', { name: '$1' })"; }
 set_to() { quiet fill "getByLabel('$1')" $2; }
 add() { tap 'Import another route' && quiet upload $1; look; }
 look() { pw --raw eval '() => [[...document.querySelectorAll("button[aria-pressed]")].map(b => (b.ariaPressed === "true" ? "*" : "") + (b.ariaLabel ?? b.textContent.trim())).join("; "), document.querySelector(".explore .row span")?.textContent, document.querySelector("[role=status]")?.textContent].join(" | ")'; }
 fresh() { quiet localstorage-clear; quiet reload; look; }
-quiet open $URL/; look
 ```
 
 `look` prints the routes, the distance window and the message. `*` marks the selected route. It must list `Fern Loop` and `Ridge Traverse`. `fresh` goes back to those two demo routes. Any `FAILED:` line is a finding.
@@ -50,14 +60,19 @@ quiet open $URL/; look
 ## Doctor
 
 ```sh
-portless doctor > "$EVIDENCE/portless.txt" && echo "proxy is ours"
-[ "$(portless list --json | jq -r '.routes[] | "\(.hostname) \(.pid)"')" = "$NAME.localhost $APP" ] && echo "route is ours"
-BUILT=.cloudflare/output/v1/workers/default/assets/index.html
-[ -f $BUILT ] && [ -z "$(find src public index.html package.json pnpm-lock.yaml tsconfig.json *.config.ts -newer $BUILT)" ] && echo "build is current"
-curl -sf $URL/ | cmp -s - $BUILT && echo "this checkout's build"
+checks() {
+  portless doctor > "$EVIDENCE/portless.txt" && echo "proxy is ours" &&
+    [ "$(portless list --json | jq -r '.routes[] | "\(.hostname) \(.pid)"')" = "$NAME.localhost $APP" ] && echo "route is ours" &&
+    [ -n "$SUMS" ] && [ "$SUMS" = "$(sums)" ] && echo "build is current" &&
+    curl -sf $URL/ | cmp - "$COPY/.cloudflare/output/v1/workers/default/assets/index.html" && echo "page is this build" &&
+    browser open $URL/ > /dev/null && [ "$(browser --raw eval '() => location.origin + " " + document.title')" = "\"$URL Trailbraid\"" ] && echo "browser shows it"
+}
+doctor() { CHECKED=; checks > "$EVIDENCE/doctor.txt" 2>&1 && CHECKED=1; cat "$EVIDENCE/doctor.txt"; [ -n "$CHECKED" ] || { echo "STOP: Doctor failed"; return 1; }; }
+doctor
+look
 ```
 
-Expect all four lines. If one is missing, do not drive this instance.
+Expect all five lines, then the page. The checks stop at the first that fails, and `pw` and its helpers refuse to run until all have passed.
 
 ## Drive
 
@@ -70,14 +85,14 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot. P
 ## Clean up
 
 ```sh
-pw close
-kill $APP; wait $APP
-portless list --json; portless proxy stop
+[ -n "$APP" ] && { browser close; portless proxy stop; }
+alive | xargs kill 2> /dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do [ -z "$(alive)" ] && break; sleep 0.5; done
+alive | xargs kill -9 2> /dev/null; sleep 0.2; [ -z "$(alive)" ] && echo "all processes stopped"
 rm -rf "${RUN:?}"
 ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git status --short
 ```
 
-Expect `{"routes":[]}` and `Proxy stopped.` Keep `$EVIDENCE`. The checkout must show only your own changes.
+Expect `Proxy stopped.` and `all processes stopped`. This also works after a crash: `$RUN/procs` lists every process that Launch started. Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
