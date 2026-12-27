@@ -2,7 +2,11 @@
 
 [![CI](https://github.com/aranlucas/trailbraid/actions/workflows/ci.yml/badge.svg)](https://github.com/aranlucas/trailbraid/actions/workflows/ci.yml)
 
-Explore GPX geometry without a map service. Routes share one schematic coordinate canvas and a distance window across their elevation profiles. No account or API key is needed.
+[Open Trailbraid](https://trailbraid.lucasarango.space/)
+
+Compare up to four GPX tracks on one canvas. Start with the sample routes, then narrow the distance window to compare the same stretch of each elevation profile. Your files stay in the browser. No map service, account or API key is required.
+
+![Two routes weave across contour lines below a forested mountain ridge.](public/cover.jpg)
 
 ## Getting started
 
