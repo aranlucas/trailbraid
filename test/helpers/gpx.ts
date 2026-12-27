@@ -1,31 +1,29 @@
 import type { GpxDocument, GpxNode } from "@/gpx";
 
-type GpxFixtureNode = GpxNode & {
-  getElementsByTagNameNS: (namespace: string, name: string) => GpxFixtureNode[];
-};
-
 export function gpxNode(
   localName: string,
   attributes: Record<string, string>,
-  children: GpxFixtureNode[],
+  children: GpxNode[],
   textContent: string | null = null,
-): GpxFixtureNode {
+): GpxNode {
   return {
     localName,
     children,
     textContent,
     getAttribute: (name) => attributes[name] ?? null,
-    getElementsByTagNameNS: (namespace, name) =>
-      children.flatMap((child) => [
-        ...(child.localName === name ? [child] : []),
-        ...child.getElementsByTagNameNS(namespace, name),
-      ]),
   };
 }
 
-export function gpxDocument(root: GpxFixtureNode): GpxDocument {
+function findDescendants(node: GpxNode, name: string): GpxNode[] {
+  return Array.from(node.children).flatMap((child) => [
+    ...(child.localName === name ? [child] : []),
+    ...findDescendants(child, name),
+  ]);
+}
+
+export function gpxDocument(root: GpxNode): GpxDocument {
   return {
     documentElement: root,
-    querySelector: (selector: string) => root.getElementsByTagNameNS("*", selector)[0] ?? null,
+    querySelector: (selector: string) => findDescendants(root, selector)[0] ?? null,
   };
 }

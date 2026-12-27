@@ -1,9 +1,7 @@
-// Runs the verify guide's Clean up section the way a fresh shell would meet it:
-// without Launch's helper functions, or with ps and lsof unavailable. Cleanup
-// must refuse, keep the run and leave the proxy alone instead of reporting success.
+// Exercise the actual guide in disposable sessions. Stub process inspection so a failed check
+// can never signal a real app or stop a developer's proxy.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,178 +16,155 @@ import { afterEach, describe, expect, test } from "vitest";
 
 const guide = readFileSync(join(import.meta.dirname, "../.agents/skills/verify/SKILL.md"), "utf8");
 
-const section = guide.slice(guide.indexOf("## Clean up"));
+function block(name: string) {
+  const section = guide.split("## " + name + "\n")[1]?.split("\n## ")[0] ?? "";
+  const script = /```sh\n([\s\S]*?)```/u.exec(section)?.[1];
 
-const end = section.indexOf("\n## ", 5);
+  if (!script) {
+    throw new Error(`Missing shell instructions in ${name}`);
+  }
 
-const cleanup =
-  /```sh\n([\s\S]*?)```/u.exec(end === -1 ? section : section.slice(0, end))?.[1] ?? "";
+  return script;
+}
+
+const launch = block("Launch");
+const cleanup = block("Clean up");
+const end = launch.indexOf("\nproxy_ready() {");
+
+if (end < 0) {
+  throw new Error("Cannot isolate session setup from the live launch");
+}
+
+const setup = launch.slice(0, end);
 
 const shells = ["/bin/bash", "/bin/zsh"].filter((shell) => existsSync(shell));
-
 const success = /all processes stopped|ports free/u;
 
-let roots: string[] = [];
-
-let processes: ChildProcess[] = [];
-
-// A zombie has exited even though its PID still answers, so read its state.
-function isAlive(pid: number) {
-  const state = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
-
-  return state.status === 0 && state.stdout.trim() !== "" && !state.stdout.trim().startsWith("Z");
-}
+let root: string;
+let app: ChildProcess | undefined;
 
 afterEach(() => {
-  for (const child of processes) {
-    child.kill("SIGKILL");
-  }
-
-  for (const root of roots) {
-    const record = join(root, "app.pid");
-    const pid = existsSync(record) ? Number(readFileSync(record, "utf8")) : 0;
-
-    if (pid > 1 && isAlive(pid)) {
-      process.kill(pid, "SIGKILL");
-    }
-
-    rmSync(root, { recursive: true, force: true });
-  }
-
-  processes = [];
-  roots = [];
+  app?.kill();
+  app = undefined;
+  rmSync(root, { recursive: true, force: true });
 });
-
-// Stand-ins for the proxy CLI and for missing process tools. Calls are logged, never acted on.
-function writeBin(bin: string, calls: string) {
-  const fake = (name: string, body: string) => {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
-    chmodSync(join(bin, name), 0o755);
-  };
-
-  fake("portless", `echo "portless $*" >> "${calls}"`);
-  mkdirSync(join(bin, "missing"));
-  fake("missing/ps", "exit 127");
-  fake("missing/lsof", "exit 127");
-}
-
-// A waiting sh parent reaps the stand-in app, as the user's shell or launchd would.
-function startApp(root: string, run: string) {
-  const holder = spawn(
-    "sh",
-    ["-c", '(cd "$APP_DIR" && exec sleep 60) & echo $! > "$APP_PID"; wait'],
-    {
-      cwd: root,
-      stdio: "ignore",
-      env: {
-        NODE_ENV: "test",
-        PATH: process.env.PATH,
-        APP_DIR: run,
-        APP_PID: join(root, "app.pid"),
-      },
-    },
-  );
-
-  processes.push(holder);
-  spawnSync("sh", [
-    "-c",
-    'for i in $(seq 100); do [ -s "$1" ] && exit 0; sleep 0.02; done; exit 1',
-    "sh",
-    join(root, "app.pid"),
-  ]);
-
-  return Number(readFileSync(join(root, "app.pid"), "utf8"));
-}
 
 function stage() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "verify-cleanup-")));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "verify-cleanup-")));
 
-  roots.push(root);
+  const run = join(root, "run");
+  const bin = join(root, "bin");
+  const evidence = join(root, "evidence");
+  const calls = join(root, "calls");
 
-  const [repo, run, evidence, bin] = ["repo", "run", "evidence", "bin"].map((name) =>
-    join(root, name),
-  );
-
-  for (const dir of [repo, join(run, "portless"), evidence, bin]) {
-    mkdirSync(dir, { recursive: true });
+  for (const dir of [run, bin, evidence]) {
+    mkdirSync(dir);
   }
 
-  // Hooks export GIT_DIR, so initialize the stand-in checkout without inheriting it.
-  spawnSync("git", ["init", "-q", repo], { env: { NODE_ENV: "test", PATH: process.env.PATH } });
-  writeBin(bin, join(root, "calls"));
-  writeFileSync(join(run, ".verify-run"), `${run}\n`);
-  writeFileSync(join(run, "portless", "proxy.pid"), "1\n");
+  const fake = (name: string, body: string) => {
+    writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> "$HOME/calls"\n${body}\n`, {
+      mode: 0o755,
+    });
+  };
 
-  const app = startApp(root, run);
-  const stamp = spawnSync("ps", ["-o", "pid=,lstart=", "-p", String(app)], { encoding: "utf8" });
+  fake("mktemp", 'test "$1" = -d && echo "$HOME/run"');
+  fake("git", 'test "$1" = status');
+  fake("portless", "exit 1");
+  fake("sleep", "exit 0");
+  fake("rm", '[ "$#" = 2 ] && [ "$1" = -rf ] && [ "$2" = "$HOME/run" ] && /bin/rm -rf "$2"');
 
-  writeFileSync(join(run, "procs"), stamp.stdout);
+  // The shell and inspector are outside the run. There are no owned processes to stop.
+  fake(
+    "ps",
+    `[ "$FAIL" != ps ] || exit 127
+for pid in "$SHELL_PID" "$PPID"; do echo "$pid 1 Mon Jan 1 00:00:00 2024 test"; done`,
+  );
+  fake(
+    "lsof",
+    `[ "$FAIL" != lsof ] || exit 127
+for pid in "$SHELL_PID" "$PPID"; do printf 'p%s\\nfcwd\\nn%s\\n' "$pid" "$PWD"; done`,
+  );
 
-  return { root, repo, run, evidence, bin, app, calls: join(root, "calls") };
+  function clean(shell: string, before = "", vars: Record<string, string> = {}) {
+    const result = spawnSync(shell, ["-c", `export SHELL_PID=$$\n${before}\n${cleanup}`], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 4000,
+      env: {
+        NODE_ENV: "test",
+        HOME: root,
+        VERIFY_EVIDENCE: evidence,
+        PATH: `${bin}:${process.env.PATH ?? ""}`,
+        ...vars,
+      },
+    });
+
+    expect(result.error).toBeUndefined();
+
+    return {
+      ...result,
+      calls: existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [],
+    };
+  }
+
+  return { run, evidence, clean };
 }
-
-function clean(
-  shell: string,
-  state: Readonly<ReturnType<typeof stage>>,
-  vars: Readonly<Record<string, string>>,
-) {
-  return spawnSync(shell, ["-c", cleanup], {
-    cwd: state.repo,
-    encoding: "utf8",
-    timeout: 30_000,
-    env: {
-      NODE_ENV: "test",
-      HOME: state.root,
-      PATH: `${state.bin}:${process.env.PATH ?? ""}`,
-      ...vars,
-    },
-  });
-}
-
-test("the guide has a Clean up block", () => {
-  expect(cleanup).toMatch(/rm -rf/u);
-});
 
 describe.each(shells)("%s", (shell) => {
   test("reports nothing as stopped when Launch never ran", () => {
-    const state = stage();
-    const result = clean(shell, state, {});
-
+    const { clean } = stage();
+    const result = clean(shell);
+    expect(result.status).toBe(1);
     expect(result.stdout).not.toMatch(success);
-    expect(existsSync(state.calls)).toBe(false);
+    expect(result.calls).toEqual([]);
   });
 
-  test("keeps a live run in a new shell without Launch's helpers", () => {
-    const state = stage();
+  test("leaves a live run alone in a fresh shell without Launch's helpers", () => {
+    const { run, evidence, clean } = stage();
+    app = spawn("sleep", ["60"], { cwd: run, stdio: "ignore" });
+    writeFileSync(join(run, ".verify-run"), `${run}\n`);
 
-    const result = clean(shell, state, {
-      RUN: state.run,
-      EVIDENCE: state.evidence,
-      APP: String(state.app),
-      PORTLESS_STATE_DIR: join(state.run, "portless"),
+    const result = clean(shell, "", {
+      RUN: run,
+      EVIDENCE: evidence,
+      APP: String(app.pid),
+      PORTLESS_STATE_DIR: join(run, "portless"),
     });
 
-    expect(result.status).not.toBe(0);
+    expect(result.status).toBe(1);
     expect(result.stdout).not.toMatch(success);
-    expect(existsSync(state.run)).toBe(true);
-    expect(isAlive(state.app)).toBe(true);
-    expect(existsSync(state.calls)).toBe(false);
+    expect(result.calls).toEqual([]);
+    expect(existsSync(run)).toBe(true);
+    const state = spawnSync("ps", ["-o", "stat=", "-p", String(app.pid)], { encoding: "utf8" });
+    expect(state.stdout.trim()).toMatch(/^[^Z]/u);
   });
 
-  test("keeps a live run when ps and lsof are unavailable", () => {
-    const state = stage();
-
-    const result = clean(shell, state, {
-      PATH: `${join(state.bin, "missing")}:${state.bin}:${process.env.PATH ?? ""}`,
-      RUN: state.run,
-      EVIDENCE: state.evidence,
-      APP: String(state.app),
-    });
-
-    expect(result.status).not.toBe(0);
+  test.each(["ps", "lsof"])("keeps a launched session when %s fails", (tool) => {
+    const { run, clean } = stage();
+    const result = clean(shell, setup, { FAIL: tool });
+    expect(result.calls).toContain(tool);
+    expect(result.status).toBe(1);
     expect(result.stdout).not.toMatch(success);
-    expect(existsSync(state.run)).toBe(true);
-    expect(isAlive(state.app)).toBe(true);
-    expect(existsSync(state.calls)).toBe(false);
+    expect(result.calls).not.toContain("portless");
+    expect(result.calls).not.toContain("rm");
+    expect(existsSync(join(run, ".verify-run"))).toBe(true);
+  });
+
+  test("refuses a replaced run marker before inspecting processes", () => {
+    const { run, clean } = stage();
+    const result = clean(shell, setup + '\necho unrelated > "$RUN/.verify-run"');
+    expect(result.status).toBe(1);
+    expect(result.calls).toEqual(["mktemp"]);
+    expect(existsSync(run)).toBe(true);
+  });
+
+  test("removes only the verified run when no processes remain", () => {
+    const { run, evidence, clean } = stage();
+    const result = clean(shell, setup);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toMatch(success);
+    expect(result.calls).toContain("lsof");
+    expect(existsSync(run)).toBe(false);
+    expect(existsSync(evidence)).toBe(true);
   });
 });

@@ -126,10 +126,6 @@ export function mapPaths(routes: Route[], width = 960, height = 450) {
   const unwrapped = routes.map((route) => ({ route, data: unwrap(samples(route.points), ref) }));
   const flat = unwrapped.flatMap(({ data }) => data);
 
-  if (!flat.length) {
-    return [];
-  }
-
   const cos = Math.max(
     0.01,
     Math.cos(((flat.reduce((s, p) => s + p.lat, 0) / flat.length) * Math.PI) / 180),
