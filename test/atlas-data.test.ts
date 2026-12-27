@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { COLORS, parseSession, restore, serializeSession } from "@/atlas-data";
+import {
+  COLORS,
+  parseSession,
+  restore,
+  seedRoutes,
+  serializeAtlas,
+  serializeSession,
+} from "@/atlas-data";
 
 const points = [
   { lon: 0, lat: 0, ele: 10 },
@@ -41,6 +48,12 @@ test("a saved session reads back to the same routes, selection and window", () =
   expect(parseSession(serializeSession(original))).toEqual(original);
 });
 
+test("an empty session needs no selected route", () => {
+  const empty = { routes: [], selected: "", window: { from: 0, to: 0 } };
+
+  expect(parseSession(serializeSession(empty))).toEqual(empty);
+});
+
 test.each([
   ["not JSON", "{nope"],
   ["a notes export", JSON.stringify({ version: 1, routes: [], windowKm: { from: 0, to: 1 } })],
@@ -74,4 +87,26 @@ test.each([
   ],
 ])("a session file with %s is rejected", (_name, text) => {
   expect(() => parseSession(text)).toThrow("This is not a readable Trailbraid session file.");
+});
+
+test("a saved route keeps its colour when the atlas is restored, even without the earlier routes", () => {
+  const [, ridge] = seedRoutes();
+  const restored = restore(serializeAtlas([ridge]));
+
+  expect(restored.map((route) => route.color)).toEqual([ridge.color]);
+});
+
+test("restored colours stay unique when saved colours repeat or are not in the palette", () => {
+  const [fern, ridge] = seedRoutes();
+
+  const restored = restore(
+    serializeAtlas([
+      { ...fern, color: "#123456" },
+      { ...ridge, color: fern.color },
+      { ...fern, id: "third", color: fern.color },
+    ]),
+  );
+
+  expect(new Set(restored.map((route) => route.color)).size).toBe(3);
+  expect(restored[1]?.color).toBe(fern.color);
 });

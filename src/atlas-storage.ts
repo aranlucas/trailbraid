@@ -26,8 +26,7 @@ function readSnapshot(storage: StorageAccess): AtlasSnapshot {
 }
 
 export function createAtlasStore(storage: StorageAccess) {
-  const serverSnapshot = readSnapshot(storage);
-  let snapshot = serverSnapshot;
+  let snapshot = readSnapshot(storage);
   let mounted = false;
   let history: Route[][] = [];
   const listeners = new Set<() => void>();
@@ -57,7 +56,6 @@ export function createAtlasStore(storage: StorageAccess) {
 
   return {
     getSnapshot: () => snapshot,
-    getServerSnapshot: () => serverSnapshot,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
 
@@ -92,9 +90,7 @@ export function createAtlasStore(storage: StorageAccess) {
         "Route removed. Undo is available.",
       );
     },
-    replaceRoutes: (routes: Route[], notice: string) => {
-      change(routes, notice);
-    },
+    replaceRoutes: change,
     loadDemo: () => {
       const routes = seedRoutes();
       change(routes, "Synthetic demo routes restored.");

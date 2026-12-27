@@ -14,7 +14,14 @@ const SESSION_FORMAT = "trailbraid-session";
 export const MAX_SESSION_BYTES = 25_000_000;
 
 const SavedRoutesSchema = z
-  .array(z.object({ id: z.string(), name: z.string(), points: RoutePointsSchema }))
+  .array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      color: z.optional(z.string()),
+      points: RoutePointsSchema,
+    }),
+  )
   .check(z.maxLength(MAX_ROUTES));
 
 const SavedAtlasSchema = z.object({
@@ -80,6 +87,19 @@ export function seedRoutes(): Route[] {
 function toRoutes(saved: z.infer<typeof SavedRoutesSchema>): Route[] {
   const ids = new Set<string>();
 
+  // A saved colour is kept when it is one of the palette colours and no earlier route has it.
+  const colors = new Set<string>();
+
+  const kept = saved.map((r) => {
+    if (r.color !== undefined && COLORS.includes(r.color) && !colors.has(r.color)) {
+      colors.add(r.color);
+
+      return r.color;
+    }
+
+    return null;
+  });
+
   return saved.map((r, i) => {
     if (ids.has(r.id)) {
       throw new Error("Invalid saved route.");
@@ -87,7 +107,10 @@ function toRoutes(saved: z.infer<typeof SavedRoutesSchema>): Route[] {
 
     ids.add(r.id);
 
-    return { id: r.id, name: r.name.slice(0, 80), color: COLORS[i], points: r.points };
+    const color = kept[i] ?? COLORS.find((candidate) => !colors.has(candidate)) ?? COLORS[0];
+    colors.add(color);
+
+    return { id: r.id, name: r.name.slice(0, 80), color, points: r.points };
   });
 }
 
@@ -121,34 +144,16 @@ export function serializeSession(session: Session): string {
 
 /** Reads a session file. Throws a user-readable error and returns nothing for any bad file. */
 export function parseSession(text: string): Session {
-  const unreadable = new Error("This is not a readable Trailbraid session file.");
-  let json: unknown;
-
   try {
-    json = JSON.parse(text);
+    const { atlas, selected, window } = SessionSchema.parse(JSON.parse(text));
+    const routes = toRoutes(atlas.routes);
+
+    if (!routes.length || routes.some((route) => route.id === selected)) {
+      return { routes, selected, window };
+    }
   } catch {
-    throw unreadable;
+    // Format, schema and duplicate-ID errors share the same import message.
   }
 
-  const result = SessionSchema.safeParse(json);
-
-  if (!result.success) {
-    throw unreadable;
-  }
-
-  let routes: Route[];
-
-  try {
-    routes = toRoutes(result.data.atlas.routes);
-  } catch {
-    throw unreadable;
-  }
-
-  const { selected } = result.data;
-
-  if (routes.length > 0 && !routes.some((r) => r.id === selected)) {
-    throw unreadable;
-  }
-
-  return { routes, selected, window: result.data.window };
+  throw new Error("This is not a readable Trailbraid session file.");
 }

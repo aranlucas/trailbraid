@@ -97,9 +97,7 @@ export function Profile({ route, from, to, maximum }: ProfileProps) {
     }
 
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        setWidth(Math.max(200, Math.round(entry.contentRect.width)));
-      }
+      setWidth(Math.max(200, Math.round(entry.contentRect.width)));
     });
 
     observer.observe(element);

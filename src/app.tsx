@@ -30,6 +30,10 @@ type DistanceWindowProps = {
 };
 
 function DistanceWindow({ start, end, max, onStartChange, onEndChange }: DistanceWindowProps) {
+  // A range input cannot reach a max that is not a multiple of its step, so round the track up
+  // and clamp the value back to the real route length.
+  const trackMax = Math.ceil(max * 10 - 1e-9) / 10;
+
   return (
     <div className="window-controls">
       <label>
@@ -39,7 +43,7 @@ function DistanceWindow({ start, end, max, onStartChange, onEndChange }: Distanc
           aria-valuetext={`${start.toFixed(1)} kilometres`}
           type="range"
           min="0"
-          max={max}
+          max={trackMax}
           step="0.1"
           value={start}
           onChange={(e) => onStartChange(Math.min(Number(e.target.value), end))}
@@ -52,10 +56,10 @@ function DistanceWindow({ start, end, max, onStartChange, onEndChange }: Distanc
           aria-valuetext={`${end.toFixed(1)} kilometres`}
           type="range"
           min="0"
-          max={max}
+          max={trackMax}
           step="0.1"
           value={end}
-          onChange={(e) => onEndChange(Math.max(Number(e.target.value), start))}
+          onChange={(e) => onEndChange(Math.min(Math.max(Number(e.target.value), start), max))}
         />
       </label>
     </div>
@@ -65,11 +69,7 @@ function DistanceWindow({ start, end, max, onStartChange, onEndChange }: Distanc
 export default function App() {
   const [store] = useState(() => createAtlasStore(() => localStorage));
 
-  const { routes, notice, canUndo } = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
-  );
+  const { routes, notice, canUndo } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   const { setNotice } = store;
   const [active, setActive] = useState(routes[0]?.id ?? "");
@@ -161,15 +161,7 @@ export default function App() {
       note: "Geometry/elevation diagnostics only. Decorative contours are not terrain. Raw GPX ascent is unsmoothed.",
     };
 
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
-    );
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "trailbraid-notes.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    download(JSON.stringify(data, null, 2), "trailbraid-notes.json");
     setNotice("Route notes exported.");
   }
 
