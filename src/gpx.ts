@@ -7,6 +7,7 @@ export type ImportedRoute = Pick<Route, "name" | "points">;
 
 export type GpxNode = {
   localName: string;
+  namespaceURI: string | null;
   children: ArrayLike<GpxNode>;
   textContent: string | null;
   getAttribute: (name: string) => string | null;
@@ -17,17 +18,15 @@ export type GpxDocument = {
   querySelector: (selector: string) => GpxNode | null;
 };
 
-function children(node: GpxNode, name: string) {
-  return Array.from(node.children).filter((child) => child.localName === name);
+function children(node: GpxNode, ...names: string[]) {
+  return Array.from(node.children).filter(
+    (child) => child.namespaceURI === node.namespaceURI && names.includes(child.localName),
+  );
 }
 
 function routeGroups(root: GpxNode) {
-  const tracks = Array.from(root.children)
+  const tracks = children(root, "trk", "trkseg")
     .flatMap((source) => {
-      if (source.localName !== "trk" && source.localName !== "trkseg") {
-        return [];
-      }
-
       const segments = source.localName === "trkseg" ? [source] : children(source, "trkseg");
 
       return segments.map((segment) => ({ source, nodes: children(segment, "trkpt") }));

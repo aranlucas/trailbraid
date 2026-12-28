@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MAX_GPX_BYTES, parseGpx } from "@/gpx";
+import { type GpxNode, MAX_GPX_BYTES, parseGpx } from "@/gpx";
 import { gpxDocument, gpxNode } from "@test/helpers/gpx";
 
 test("parser refuses DTD declarations before XML parsing", () => {
@@ -85,6 +85,31 @@ test("an empty track segment does not hide a usable route", () => {
   expect(parseGpx("<gpx/>", () => doc).points).toEqual([
     { lon: 1, lat: 2 },
     { lon: 3, lat: 4 },
+  ]);
+});
+
+const foreign = (node: GpxNode) => ({ ...node, namespaceURI: "urn:example:overlay" });
+
+test("foreign elements cannot override a GPX route or add points to it", () => {
+  const points = [
+    foreign(gpxNode("trkpt", { lon: "60", lat: "30" }, [])),
+    foreign(gpxNode("trkpt", { lon: "61", lat: "30" }, [])),
+  ];
+
+  const segment = foreign(gpxNode("trkseg", {}, points));
+  const overlay = foreign(gpxNode("trk", {}, [segment]));
+
+  const route = gpxNode("rte", {}, [
+    gpxNode("rtept", { lon: "0", lat: "0" }, []),
+    foreign(gpxNode("rtept", { lon: "70", lat: "40" }, [])),
+    gpxNode("rtept", { lon: "0.01", lat: "0" }, []),
+  ]);
+
+  const root = gpxNode("gpx", {}, [overlay, route]);
+
+  expect(parseGpx("<gpx/>", () => gpxDocument(root)).points).toEqual([
+    { lon: 0, lat: 0 },
+    { lon: 0.01, lat: 0 },
   ]);
 });
 

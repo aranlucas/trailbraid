@@ -63,6 +63,30 @@ test("import, persist, remove, undo and export a GPX without losing a failed imp
   await expect(walk).toBeVisible();
 });
 
+test("only points and elevations in the GPX namespace contribute to totals", async ({
+  app,
+  browser,
+  screen,
+}) => {
+  await app.open("/");
+  await browser.locator('input[accept*="gpx"]').setInputFiles({
+    name: "overlay.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(`
+      <gpx xmlns="http://www.topografix.com/GPX/1/1"
+           xmlns:g="http://www.topografix.com/GPX/1/1" xmlns:x="urn:example:overlay">
+        <trk><name>Short walk</name><trkseg>
+          <trkpt lat="0" lon="0"><x:ele>900</x:ele><ele>10</ele></trkpt>
+          <x:trkpt lat="40" lon="70"><ele>500</ele></x:trkpt>
+          <g:trkpt lat="0" lon="0.02"><g:ele>30</g:ele></g:trkpt>
+        </trkseg></trk>
+      </gpx>`),
+  });
+
+  const walk = screen.getByRole("button", { name: /Short walk.*2\.2 km.*20 m ascent/ });
+  await expect(walk).toHaveAttribute("aria-pressed", "true");
+});
+
 test("fit disconnected GPX segments without drawing or counting the gaps", async ({
   app,
   browser,
