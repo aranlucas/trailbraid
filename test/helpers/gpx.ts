@@ -8,6 +8,7 @@ export function gpxNode(
 ): GpxNode {
   return {
     localName,
+    namespaceURI: null,
     children,
     textContent,
     getAttribute: (name) => attributes[name] ?? null,
