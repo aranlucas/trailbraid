@@ -59,7 +59,10 @@ function declaredEncoding(bytes: Uint8Array) {
 
   const start = new TextDecoder("latin1").decode(bytes.subarray(0, 200));
 
-  return /^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']/.exec(start)?.[1] ?? "utf-8";
+  const declared = /^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']/.exec(start)?.[1];
+
+  // A declaration readable one byte at a time cannot be UTF-16, whatever it says.
+  return !declared || /utf-16|ucs-2|unicode/i.test(declared) ? "utf-8" : declared;
 }
 
 /** Reads UTF-8 whatever the file declares, since some exporters declare it wrongly. */

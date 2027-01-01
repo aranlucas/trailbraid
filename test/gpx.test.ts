@@ -20,8 +20,8 @@ test.each([
   expect(decodeGpx(Buffer.from(text, file.actual))).toBe(text);
 });
 
-test("an unknown encoding still yields the ASCII coordinates", () => {
-  const text = '<?xml version="1.0" encoding="x-nope"?><trkpt lat="1" lon="2"/>é';
+test.each(["x-nope", "UTF-16"])("coordinates survive a wrong %s declaration", (encoding) => {
+  const text = `<?xml version="1.0" encoding="${encoding}"?><trkpt lat="1" lon="2"/>é`;
   expect(decodeGpx(Buffer.from(text, "latin1"))).toContain('lat="1" lon="2"');
 });
 
