@@ -48,6 +48,39 @@ function readName(node: GpxNode | undefined) {
   return name?.length ? name : undefined;
 }
 
+function declaredEncoding(bytes: Uint8Array) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return "utf-16le";
+  }
+
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return "utf-16be";
+  }
+
+  const start = new TextDecoder("latin1").decode(bytes.subarray(0, 200));
+
+  const declared = /^<\?xml[^>]*?\sencoding\s*=\s*["']([^"']+)["']/.exec(start)?.[1];
+
+  // A declaration readable one byte at a time cannot be UTF-16, whatever it says.
+  return !declared || /utf-16|ucs-2|unicode/i.test(declared) ? "utf-8" : declared;
+}
+
+/** Reads UTF-8 whatever the file declares, since some exporters declare it wrongly. */
+export function decodeGpx(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // Not UTF-8, so the byte order mark or XML declaration says what it is.
+  }
+
+  try {
+    return new TextDecoder(declaredEncoding(bytes)).decode(bytes);
+  } catch {
+    // An unknown encoding can still have readable coordinates.
+    return new TextDecoder().decode(bytes);
+  }
+}
+
 const decimal = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/;
 
 export function parseGpx(text: string, parse: (text: string) => GpxDocument): ImportedRoute {

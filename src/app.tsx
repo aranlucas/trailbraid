@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Atlas, Profile } from "@/atlas";
 import { summary } from "@/route";
-import { MAX_GPX_BYTES, parseGpx } from "@/gpx";
+import { MAX_GPX_BYTES, decodeGpx, parseGpx } from "@/gpx";
 
 import { MAX_SESSION_BYTES, parseSession, serializeSession } from "@/atlas-data";
 import type { Session } from "@/atlas-data";
@@ -126,7 +126,7 @@ export default function App() {
         throw new Error("GPX files are limited to 5 MB.");
       }
 
-      const parsed = parseGpx(await file.text(), (t) =>
+      const parsed = parseGpx(decodeGpx(new Uint8Array(await file.arrayBuffer())), (t) =>
         new DOMParser().parseFromString(t, "application/xml"),
       );
 
