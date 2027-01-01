@@ -65,11 +65,15 @@ export function summary(points: RoutePoint[], from = 0, to = Infinity) {
 
     const d = b.km - a.km;
 
-    if (b.breakBefore || d <= 0 || b.km <= start || a.km >= end) {
+    // Elevation can change without moving, and such an edge lies at a single distance.
+    const still = d <= 0;
+    const outside = still ? b.km < from || b.km > to : b.km <= start || a.km >= end;
+
+    if (b.breakBefore || outside) {
       continue;
     }
 
-    const share = (Math.min(b.km, end) - Math.max(a.km, start)) / d;
+    const share = still ? 1 : (Math.min(b.km, end) - Math.max(a.km, start)) / d;
 
     if (a.ele === undefined || b.ele === undefined) {
       known = false;
@@ -77,12 +81,17 @@ export function summary(points: RoutePoint[], from = 0, to = Infinity) {
     }
 
     const delta = (b.ele - a.ele) * share;
+    ascent += Math.max(0, delta);
+    descent += Math.max(0, -delta);
+
+    if (still) {
+      continue;
+    }
+
     elevations.push(
       a.ele + ((b.ele - a.ele) * (Math.max(a.km, start) - a.km)) / d,
       a.ele + ((b.ele - a.ele) * (Math.min(b.km, end) - a.km)) / d,
     );
-    ascent += Math.max(0, delta);
-    descent += Math.max(0, -delta);
     maxGrade = Math.max(maxGrade, (Math.abs(b.ele - a.ele) / (d * 1000)) * 100);
   }
 

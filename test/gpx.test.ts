@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { type GpxNode, MAX_GPX_BYTES, parseGpx } from "@/gpx";
+import { type GpxNode, MAX_GPX_BYTES, decodeGpx, parseGpx } from "@/gpx";
 import { gpxDocument, gpxNode } from "@test/helpers/gpx";
 
 test("parser refuses DTD declarations before XML parsing", () => {
@@ -8,6 +8,21 @@ test("parser refuses DTD declarations before XML parsing", () => {
       throw new Error("should not parse");
     }),
   ).toThrow(/DTD/);
+});
+
+test.each([
+  { declared: "windows-1252", actual: "latin1" },
+  // Some exporters declare one encoding and write UTF-8.
+  { declared: "UTF-16", actual: "utf8" },
+  { declared: "ISO-8859-1", actual: "utf8" },
+] as const)("GPX declared as $declared and written as $actual is readable", (file) => {
+  const text = `<?xml version="1.0" encoding="${file.declared}"?><gpx><name>Forêt</name></gpx>`;
+  expect(decodeGpx(Buffer.from(text, file.actual))).toBe(text);
+});
+
+test("an unknown encoding still yields the ASCII coordinates", () => {
+  const text = '<?xml version="1.0" encoding="x-nope"?><trkpt lat="1" lon="2"/>é';
+  expect(decodeGpx(Buffer.from(text, "latin1"))).toContain('lat="1" lon="2"');
 });
 
 test("GPX tracks retain segment gaps, elevation and trimmed names", () => {

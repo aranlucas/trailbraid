@@ -57,6 +57,16 @@ test("duplicates do not divide by zero", () => {
   expect(Number.isFinite(s.maxGrade)).toBe(true);
 });
 
+test("elevation changes recorded without moving count towards ascent and descent", () => {
+  const climb = [points[0], { ...points[0], ele: 50 }, { ...points[1], ele: 50 }, points[1]];
+  const length = samples(climb)[3].km;
+
+  expect(summary(climb)).toMatchObject({ ascent: 40, descent: 20, high: 50, low: 10, maxGrade: 0 });
+  // Neither stop lies inside these windows; the second starts beyond the end of the route.
+  expect(summary(climb, length / 4, length / 2)).toMatchObject({ ascent: 0, descent: 0 });
+  expect(summary(climb, length + 1, length + 2)).toMatchObject({ ascent: 0, descent: 0 });
+});
+
 test("dateline unwrap keeps map local", () => {
   const r = {
     id: "x",

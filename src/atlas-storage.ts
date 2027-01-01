@@ -5,7 +5,7 @@ export const ATLAS_KEY = "trailbraid.atlas.v1";
 
 const READ_FAILURE = "Saved atlas was unreadable. Demo routes loaded; import a GPX to start again.";
 
-const WRITE_FAILURE = "Browser storage is unavailable or full. Export notes before closing.";
+const WRITE_FAILURE = "Browser storage is unavailable or full. Save a session before closing.";
 
 type AtlasSnapshot = {
   routes: Route[];

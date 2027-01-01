@@ -87,6 +87,31 @@ test("only points and elevations in the GPX namespace contribute to totals", asy
   await expect(walk).toHaveAttribute("aria-pressed", "true");
 });
 
+const encodedGpx = (encoding: string, name: string) =>
+  `<?xml version="1.0" encoding="${encoding}"?>
+    <gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${name}</name><trkseg>
+      <trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/>
+    </trkseg></trk></gpx>`;
+
+test("import GPX files that are not encoded as UTF-8", async ({ app, browser, screen }) => {
+  await app.open("/");
+  const file = browser.locator('input[accept*="gpx"]');
+
+  await file.setInputFiles({
+    name: "latin1.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(encodedGpx("ISO-8859-1", "Forêt"), "latin1"),
+  });
+  await expect(screen.getByRole("button", { name: /^Forêt 2\.2 km/ })).toBeVisible();
+
+  await file.setInputFiles({
+    name: "utf16.gpx",
+    mimeType: "application/gpx+xml",
+    buffer: Buffer.from(`\uFEFF${encodedGpx("UTF-16", "Zürich")}`, "utf16le"),
+  });
+  await expect(screen.getByRole("button", { name: /^Zürich 2\.2 km/ })).toBeVisible();
+});
+
 test("fit disconnected GPX segments without drawing or counting the gaps", async ({
   app,
   browser,

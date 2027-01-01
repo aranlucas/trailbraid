@@ -104,6 +104,8 @@ test("failed writes retain in-memory edits and take precedence over success noti
 
   expect(store.getSnapshot().routes).toEqual([]);
   expect(store.getSnapshot().notice).toMatch(/Browser storage is unavailable or full/);
+  // Exported notes cannot restore routes, so the advice must name the file that can.
+  expect(store.getSnapshot().notice).toMatch(/Save a session/);
   backend.setItem.mockReset();
   store.undo();
   store.undo();
